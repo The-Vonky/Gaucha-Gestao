@@ -7,6 +7,7 @@ import { comparisonLabel, competency, dashboardFilters, dashboardMoney as money,
 import { CompactPercent, DailyAnalysis, Figure, Heatmap, MonthlyEvolution, PaymentMix, Ranking, Scroll, Stacked } from "./DashboardCharts";
 import { CompetencySelect } from "./CompetencySelect";
 import { SalesNavigation } from "./SalesNavigation";
+import { SalesPrintAction } from "./print/SalesPrintAction";
 import type { SalesDashboard } from "./types";
 import "./sales.css";
 import "./dashboard.css";
@@ -78,7 +79,11 @@ export function SalesDashboardPage() {
   const leader = data?.units.find(u => u.id === summary?.leader?.unit_id);
   const focused = !!selection.unit || selection.from !== selection.baseFrom || selection.to !== selection.baseTo || !!selection.day;
   return <section className="sales-dashboard">
-    <PageTitle title="Dashboard gerencial" description="Evolução, participação e ritmo das vendas no recorte autorizado."><SalesNavigation /></PageTitle>
+    <PageTitle title="Dashboard gerencial" description="Evolução, participação e ritmo das vendas no recorte autorizado.">
+      <SalesPrintAction filters={{ ...filters, daily_month: filters.daily_month ?? dailyCurrent?.data?.daily.competency ?? undefined }}
+        selection={selection} blocked={!!error || !data || !dailyCurrent?.data} revision={dailyKey} />
+      <SalesNavigation />
+    </PageTitle>
     <DashboardFiltersForm key={formKey} selection={selection} data={data} onApply={update}>
       <div className="actions"><button type="submit" className="primary">Aplicar filtros</button><button type="button" onClick={refresh}>Atualizar</button>
         <button type="button" onClick={() => { update(defaultSelection()); setRevision(v => v + 1); setFormRevision(v => v + 1); }}>Redefinir</button>

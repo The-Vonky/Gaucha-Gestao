@@ -82,6 +82,10 @@ flowchart LR
   F --> D
 ```
 
+Na candidata [VEN-05B](VEN05B_PRINT_PDF.md), **Imprimir / PDF** emite a visão
+gerencial após revalidar sessão e recorte aplicado. A folha inclui todas as
+séries autorizadas, inclusive as ocultas visualmente na legenda do Dashboard.
+
 ## Filtros e foco
 
 Padrão Stone, janeiro até o mês corrente em `America/Sao_Paulo`. Datas de competência

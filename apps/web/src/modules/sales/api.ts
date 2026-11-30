@@ -13,10 +13,12 @@ function amount(value: unknown): string {
   return value;
 }
 
-export async function salesRpc(name: string, args: Record<string, unknown>): Promise<unknown> {
+export async function salesRpc(name: string, args: Record<string, unknown>, accessToken?: string): Promise<unknown> {
   if (!client) throw new Error("Ambiente indisponível.");
-  const { data, error } = await (client as unknown as SupabaseClient)
+  const request = (client as unknown as SupabaseClient)
     .schema("public").rpc(name, args);
+  if (accessToken) request.setHeader("Authorization", `Bearer ${accessToken}`);
+  const { data, error } = await request;
   if (error) throw error;
   return data;
 }
@@ -89,9 +91,9 @@ export async function listSalesUnits(): Promise<SalesUnit[]> {
 }
 
 /** Read-model único; limites e escopos são verificados novamente no banco. */
-export async function salesDashboard(filters: DashboardFilters): Promise<SalesDashboard> {
+export async function salesDashboard(filters: DashboardFilters, accessToken?: string): Promise<SalesDashboard> {
   return parseSalesDashboard(await rpc("sales_dashboard", {
     p_from: filters.from, p_to: filters.to, p_units: filters.unit_ids ?? null,
     p_scope: filters.scope ?? "stone", p_daily_month: filters.daily_month ?? null,
-  }));
+  }, accessToken));
 }

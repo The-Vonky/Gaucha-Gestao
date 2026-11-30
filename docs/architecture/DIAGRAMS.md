@@ -1,5 +1,7 @@
 # Arquitetura desenhada — AS-IS e TO-BE
 
+A [VEN-05B](../modules/sales/VEN05B_PRINT_PDF.md#consulta-e-autorização) documenta o fluxo candidato de impressão gerencial no DEV.
+
 ## Vendas — exportação VEN-05A integrada pela PR #98
 
 ```mermaid

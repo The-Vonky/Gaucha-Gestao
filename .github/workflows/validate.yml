@@ -82,6 +82,19 @@ jobs:
         run: npm run verify:docs:diagrams
       # Aplicação/writer/download reais com transporte interceptado, sem banco.
       - run: node tests/integration/sales-export-browser.mjs
+      - name: Gerar e conferir PDFs sintéticos de Vendas
+        env:
+          VEN05B_ARTIFACT_DIR: tmp/ven05b
+        run: |
+          sudo apt-get install -y poppler-utils
+          node tests/integration/sales-print-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ven05b-pdfs-sinteticos
+          path: tmp/ven05b/
+          if-no-files-found: ignore
+          retention-days: 14
       - run: node tests/integration/announcements-browser.mjs
       # Disposable local services only; no linked project or deployment credentials.
       # Storage API is required by the evidence suite; imgproxy stays excluded.

@@ -1,5 +1,5 @@
 import { createContext, memo, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { chartScale, compactMoney, compactPercent, competency, dashboardMoney as money, intensity, monthStatus, percent, stackCoordinates, unitColor, visualMaximum, visualRatio } from "./dashboard";
+import { chartScale, compactMoney, compactPercent, competency, dailySeries, dashboardMoney as money, intensity, monthStatus, percent, stackCoordinates, unitColor, visualMaximum, visualRatio } from "./dashboard";
 import { competencyLabel } from "./CompetencySelect";
 import type { SalesDashboard } from "./types";
 
@@ -163,12 +163,8 @@ export const DailyAnalysis = memo(function DailyAnalysis({ data, analysis, daily
     && m.competency.slice(0, 7) <= data.filters.to.slice(0, 7) && !data.metadata.missing_months.includes(m.competency));
   const source = analysis ?? (!onDailyMonthChange ? data : undefined);
   const daily = source?.daily ?? { competency: null, reference_month: null, cutoff_day: null, points: [], totals: [] };
-  const month = source?.months.find(m => m.competency === daily.competency);
   const chosen = dailyMonth || available.at(-1)?.competency.slice(0, 7) || "";
-  const elapsed = new Set(daily.points.filter(p => p.has_elapsed).map(p => `${p.competency}/${p.day}`));
-  const current = daily.totals.filter(p => p.competency === daily.competency && elapsed.has(`${p.competency}/${p.day}`));
-  const reference = daily.totals.filter(p => p.competency === daily.reference_month && elapsed.has(`${p.competency}/${p.day}`));
-  const estimate = month?.projection_is_estimate === true ? month.projection : null;
+  const { month, observed: current, reference, estimate } = dailySeries({ daily, months: source?.months ?? [] });
   const scale = chartScale([...current, ...reference].map(p => p.cumulative).concat(estimate ?? "0.00"));
   const maxDay = Math.max(month?.days_in_month ?? 31, ...reference.map(p => p.day));
   const observed = current.at(-1);

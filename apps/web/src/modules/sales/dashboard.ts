@@ -1,5 +1,5 @@
 import { money, today, validDate } from "./format";
-import type { DashboardFilters, SalesMonth } from "./types";
+import type { DashboardFilters, SalesDashboard, SalesMonth } from "./types";
 
 export type DashboardSelection = { from: string; to: string; unit: string; scope: "stone" | "combined";
   daily: string; day: string; baseFrom: string; baseTo: string };
@@ -51,6 +51,15 @@ export function monthStatus(m: SalesMonth) {
 export function comparisonLabel(m: SalesMonth | null) {
   if (!m?.comparison.reference_month) return "Sem competência anterior disponível";
   return `Referência ${competency(m.comparison.reference_month)}${m.comparison.cutoff_day !== null ? ` · corte até dia ${m.comparison.cutoff_day}` : ""}`;
+}
+
+export function dailySeries({ daily, months }: Pick<SalesDashboard, "daily" | "months">) {
+  const month = months.find(m => m.competency === daily.competency);
+  const elapsed = new Set(daily.points.filter(p => p.has_elapsed).map(p => `${p.competency}/${p.day}`));
+  const observed = daily.totals.filter(p => p.competency === daily.competency && elapsed.has(`${p.competency}/${p.day}`));
+  const reference = daily.totals.filter(p => p.competency === daily.reference_month && elapsed.has(`${p.competency}/${p.day}`));
+  const estimate = month?.projection_is_estimate === true ? month.projection : null;
+  return { observed, reference, month, estimate };
 }
 
 const cents = (v: string) => BigInt(v.replace(".", ""));
