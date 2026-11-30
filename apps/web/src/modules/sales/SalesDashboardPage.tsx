@@ -119,7 +119,7 @@ export function SalesDashboardPage() {
       <div className="sales-paper-block sales-paper-composition">
         <Stacked key={access} data={data} onFocus={focus} />
       </div>
-      <div className="sales-paper-block">
+      <div className="sales-paper-block sales-paper-comparison">
         <SectionHeading title="Comparativo por unidade" description="Mapa de intensidade e resumo mensal com valores exatos." />
         <Heatmap data={data} onFocus={focus} paper={paper} />
         <MonthlySummary data={data} onFocus={focus} />
