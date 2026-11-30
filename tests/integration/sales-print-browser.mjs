@@ -130,16 +130,23 @@ async function prepare(fixture, calls) {
   assert.equal(await page.getByRole("heading", { name: "Dashboard gerencial", exact: true }).count(), 1);
   assert.equal(await page.locator(".sales-dashboard-filters").isVisible(), false);
   assert.equal(await page.locator(".sidebar").isVisible(), false);
-  const fits = await page.locator(".sales-dashboard .sales-plot").evaluateAll(charts => charts.every(chart => {
+  const overflow = await page.locator(".sales-dashboard .sales-plot").evaluateAll(charts => charts.flatMap(chart => {
     const available = chart.closest(".sales-chart-scroll").getBoundingClientRect();
     const bounds = chart.getBoundingClientRect();
     const view = chart.viewBox.baseVal;
-    const labels = Array.from(chart.querySelectorAll("text"), node => node.getBBox());
-    return bounds.left >= available.left - 1 && bounds.right <= available.right + 1
-      && labels.every(label => label.x >= view.x && label.x + label.width <= view.width
-        && label.y >= view.y && label.y + label.height <= view.height);
+    const errors = [];
+    if (bounds.left < available.left - 1 || bounds.right > available.right + 1) {
+      errors.push(`${chart.getAttribute("aria-label")} · largura ${bounds.width} / ${available.width}`);
+    }
+    for (const node of chart.querySelectorAll("text")) {
+      const { x, y, width, height } = node.getBBox();
+      if (x < view.x || x + width > view.width || y < view.y || y + height > view.height) {
+        errors.push(`${chart.getAttribute("aria-label")} · ${node.textContent} em ${x},${y} (${width}×${height})`);
+      }
+    }
+    return errors;
   }));
-  assert.ok(fits, "SVGs e rótulos cabem nas áreas de impressão");
+  assert.deepEqual(overflow, [], "SVGs e rótulos cabem nas áreas de impressão");
 }
 
 async function closed(fixture) {

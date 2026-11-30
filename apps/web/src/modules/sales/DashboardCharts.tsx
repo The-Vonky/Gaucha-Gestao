@@ -47,10 +47,14 @@ function Chart({ minimum = 680, label, children }: { minimum?: number; label: st
   </div>;
 }
 function Grid({ scale, width }: { scale: ReturnType<typeof chartScale>; width: number }) {
-  return <g className="sales-grid" aria-hidden="true">{scale.ticks.map(value => <g key={value}>
-    <line x1="92" x2={width - 36} y1={scale.y(value)} y2={scale.y(value)} />
-    <text x="82" y={scale.y(value) + 4} textAnchor="end">{compactMoney(value)}</text>
-  </g>)}</g>;
+  return <g className="sales-grid" aria-hidden="true">{scale.ticks.map(value => {
+    const label = compactMoney(value);
+    return <g key={value}>
+      <line x1="92" x2={width - 36} y1={scale.y(value)} y2={scale.y(value)} />
+      <text x="82" y={scale.y(value) + 4} textAnchor="end"
+        textLength={label.length > 12 ? 78 : undefined} lengthAdjust="spacingAndGlyphs">{label}</text>
+    </g>;
+  })}</g>;
 }
 export function CompactPercent({ value }: { value: string | null | undefined }) {
   return <span title={`Percentual exato: ${percent(value)}`}><span aria-hidden="true">{compactPercent(value)}</span><span className="visually-hidden">Percentual exato: {percent(value)}</span></span>;
