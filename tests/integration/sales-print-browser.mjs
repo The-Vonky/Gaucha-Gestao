@@ -195,6 +195,23 @@ try {
   held = scope.hold();
   await print.click();
   await held;
+  const startingUrl = await page.evaluate(() => {
+    const current = location.pathname + location.search;
+    const pending = new URL(location.href);
+    pending.searchParams.set("scope", "combined");
+    // URL avançou, mas o React ainda conserva a renderização anterior.
+    history.replaceState(history.state, "", pending);
+    return current;
+  });
+  scope.release();
+  await page.waitForFunction(() => [...document.querySelectorAll("button")].some(b => b.textContent === "Imprimir / PDF" && !b.disabled));
+  assert.equal(await scope.calls(), 3);
+  assert.equal(await page.locator(".sales-print-report").count(), 0);
+  await page.evaluate(url => history.replaceState(history.state, "", url), startingUrl);
+
+  held = scope.hold();
+  await print.click();
+  await held;
   await page.getByRole("button", { name: "Aplicar filtros" }).click();
   await page.waitForURL(/scope=combined/);
   scope.release();
