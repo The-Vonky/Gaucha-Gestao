@@ -182,9 +182,19 @@ export function validateSalesPdf(path, {
 
   if (dense || extended) {
     assert.ok(starts[2] > starts[1] + 1, "Ranking continua entre páginas do bloco 2");
-    for (const rank of screen.ranking) assert.ok(blockText(1).includes(normalized(rank)), `Unidade do ranking no bloco 2: ${rank}`);
+    // No ranking empilhado, os valores ficam à direita. A extração da página
+    // pode intercalá-los entre as linhas de um nome que precisou quebrar.
+    const rankPages = positions.slice(starts[1], starts[2])
+      .map(words => normalized(textOf(words.filter(word => word.left < 620))));
+    const rankText = rankPages.join(" ");
+    let cursor = 0;
+    for (const rank of screen.ranking) {
+      const start = rankText.indexOf(normalized(rank), cursor);
+      assert.ok(start >= cursor, `Unidade do ranking completa e na ordem no bloco 2: ${rank}`);
+      cursor = start + normalized(rank).length;
+    }
     const lastRankPage = starts[2] - 1;
-    assert.ok(pageText[lastRankPage].includes(normalized(screen.ranking.at(-1))), "A última unidade antecede a quebra do bloco 3");
+    assert.ok(rankPages.at(-1).includes(normalized(screen.ranking.at(-1))), "A última unidade antecede a quebra do bloco 3");
     if (extended) {
       assert.ok(Math.max(...positions[lastRankPage].map(word => word.bottom)) < 500, "A sobra na última página do ranking é preservada");
       if (capture) renderPage(path, lastRankPage + 1, "final-do-ranking");
