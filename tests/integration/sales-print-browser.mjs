@@ -56,7 +56,9 @@ async function open(params, report, initialGrants, viewport = { width: 1440, hei
         await new Promise(resolve => { release = resolve; pending?.(); });
       }
       if (outcome === "mismatch") return reply(globalPrintFixture());
-      const data = report(args);
+      const data = structuredClone(report(args));
+      if (outcome === "changed") data.summary.total = "999.99";
+      if (outcome === "daily-changed") data.daily.totals[0].cumulative = "888.88";
       return reply(data);
     }
     assert.fail(`Endpoint sintético inesperado: ${path}`);
@@ -91,45 +93,79 @@ function validatePdf(path, required, { maximumPages = 10, minimumPages = 1, repo
   assert.match(info, /Page size:\s+84[01](?:\.\d+)? x 59[45](?:\.\d+)? pts/);
   const pages = pdfText(path).split("\f").slice(0, -1);
   assert.ok(pages.length >= minimumPages && pages.length <= maximumPages, `Páginas inesperadas: ${pages.length}`);
-  pages.forEach((page, i) => {
-    assert.match(page, /Gaúcha Gestão/);
-    assert.ok(page.replace(/Gaúcha Gestão · Vendas \/ Maquininhas|\d+ \/ \d+/g, "").trim().length >= 30, `Página vazia ${i + 1}`);
-  });
+  pages.forEach((page, i) => assert.ok(page.trim().length >= 25, `Página vazia ${i + 1}`));
   const text = cleanText(pages.join(" "));
-  for (const value of required) assert.ok(text.includes(value), `Texto obrigatório no PDF: ${value}`);
-  assert.doesNotMatch(text, /Aplicar filtros|Ir para lançamentos|Redefinir|Comparar tudo|Usuários|Pessoa sintética proibida|justificativa privada|00000000-0000/);
+  for (const value of required) assert.ok(text.toLocaleLowerCase("pt-BR").includes(value.toLocaleLowerCase("pt-BR")), `Texto obrigatório no PDF: ${value}`);
+  assert.doesNotMatch(text, /Aplicar filtros|Ir para lançamentos|Redefinir|Comparar tudo|Usuários|Pessoa sintética proibida|justificativa privada|00000000-0000|localhost|127\.0\.0\.1|Dashboard gerencial de Vendas|Mapa de intensidade · bloco|Preparando impressão/);
   if (report) assert.doesNotMatch(text, /Use Imprimir \/ PDF/);
   const boxes = execFileSync("pdftotext", ["-bbox", path, "-"], { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 });
   for (const match of boxes.matchAll(/<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)"/g)) {
     const [left, top, right, bottom] = match.slice(1).map(Number);
-    assert.ok(left >= 34 && right <= 807 && top >= 30 && bottom <= 588, `Texto fora das margens: ${match[0]}`);
+    assert.ok(left >= 33 && right <= 813 && top >= 27 && bottom <= 570, `Texto fora das margens: ${match[0]}`);
   }
   return { pages, text };
 }
 
+const marker = ".sales-print-root[data-active]";
+const selectedFigures = ".sales-dashboard figure";
+const dailyTable = ".sales-daily-content details";
+
+async function structure(page) {
+  return page.locator(selectedFigures).evaluateAll(figures => figures.map(figure => ({
+    title: figure.querySelector("h2").textContent,
+    plots: figure.querySelectorAll(".sales-plot").length,
+    summaries: Array.from(figure.querySelectorAll("details"), detail => detail.open),
+  })));
+}
+
 async function prepare(fixture, calls) {
   const { page, print } = fixture;
+  const original = await structure(page);
   await print.click();
   await page.waitForFunction(n => window.printCalls === n, calls);
-  assert.equal(await page.locator(".sales-print-report").count(), 1);
-  assert.equal(await page.locator(".sales-print-report button, .sales-print-report input, .sales-print-report [tabindex]").count(), 0);
+  assert.equal(await page.locator(marker).count(), 1);
+  assert.equal(await page.getByRole("dialog", { name: "Preparando impressão…" }).count(), 0);
+  assert.deepEqual(await structure(page), original, "As mesmas figuras e as mesmas seções abertas");
   await page.emulateMedia({ media: "print" });
-  const fits = await page.locator(".sales-print-plot").evaluateAll(charts => charts.every(chart => {
+  assert.equal(await page.getByRole("heading", { name: "Dashboard gerencial", exact: true }).count(), 1);
+  assert.equal(await page.locator(".sales-dashboard-filters").isVisible(), false);
+  assert.equal(await page.locator(".sidebar").isVisible(), false);
+  const fits = await page.locator(".sales-dashboard .sales-plot").evaluateAll(charts => charts.every(chart => {
+    const available = chart.closest(".sales-chart-scroll").getBoundingClientRect();
+    const bounds = chart.getBoundingClientRect();
     const view = chart.viewBox.baseVal;
     const labels = Array.from(chart.querySelectorAll("text"), node => node.getBBox());
-    return labels.every((a, i) =>
-      a.x >= view.x && a.x + a.width <= view.width && a.y >= view.y && a.y + a.height <= view.height
-      && !labels.slice(i + 1).some(b => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height));
+    return bounds.left >= available.left - 1 && bounds.right <= available.right + 1
+      && labels.every(label => label.x >= view.x && label.x + label.width <= view.width
+        && label.y >= view.y && label.y + label.height <= view.height);
   }));
-  assert.ok(fits, "Rótulos SVG inteiros e sem sobreposição");
-  // O ciclo de mídia é encerrado pelo Chromium durante page.pdf na sequência.
+  assert.ok(fits, "SVGs e rótulos cabem nas áreas de impressão");
 }
 
 async function closed(fixture) {
   await fixture.page.emulateMedia({ media: "screen" });
-  await fixture.page.locator(".sales-print-report").waitFor({ state: "detached" });
+  await fixture.page.locator(marker).waitFor({ state: "detached" });
   assert.equal(await fixture.print.isEnabled(), true);
   assert.equal(await fixture.page.locator(".sales-dashboard").isVisible(), true);
+}
+
+async function buttonLayout(page) {
+  return page.locator(".sales-filter-toolbar button").evaluateAll(buttons => buttons.map(button => {
+    const { x, y, width, height } = button.getBoundingClientRect();
+    return { x, y, width, height };
+  }));
+}
+
+async function capture(page, name, fullPage = false) {
+  if (process.env.VEN05B_ARTIFACT_DIR) await page.screenshot({ path: join(directory, `${name}.png`), fullPage });
+}
+
+function ordered(text, titles) {
+  let index = -1;
+  for (const title of titles) {
+    index = text.indexOf(title, index + 1);
+    assert.ok(index >= 0, `Ordem da Visão geral: ${title}`);
+  }
 }
 
 let phase = "inicialização";
@@ -145,25 +181,50 @@ try {
     origin = `http://127.0.0.1:${server.httpServer.address().port}`;
   }
   browser = await chromium.launch({ headless: true });
-  phase = "Stone unitário, rascunho, foco diário e limpeza";
+  phase = "toolbar, modal, rascunho e impressão Stone com detalhes recolhidos";
   const scope = await open(`from=2026-09&to=2026-09&unit=${A}&daily=2026-09&day=1`, args => scopedPrintFixture(args.p_scope === "combined"), [grant(A)]);
   const { page, print } = scope;
+  const modal = page.getByRole("dialog", { name: "Preparando impressão…" });
   assert.equal(await page.getByRole("link", { name: "Ir para lançamentos" }).count(), 0);
+  assert.equal(await page.getByRole("button", { name: "Imprimir / PDF" }).evaluate(button =>
+    button.type === "button" && !!button.closest(".sales-dashboard-filters") && !button.closest(".page-title")), true);
+  assert.equal(await page.getByText("Filtros avançados").count(), 0);
+  assert.equal(await page.getByRole("combobox", { name: "Competência do gráfico" }).count(), 1);
+  const alignment = await buttonLayout(page);
+  assert.equal(alignment.length, 6);
+  assert.ok(alignment.slice(1).every(rect => rect.x > alignment[0].x
+    && Math.abs(rect.y - alignment[0].y) <= 1 && Math.abs(rect.height - alignment[0].height) <= 1));
   await page.locator(".sales-dashboard-filters").getByText("Stone + PIX", { exact: true }).click();
-  if (process.env.VEN05B_ARTIFACT_DIR) await page.screenshot({ path: join(directory, "dashboard-sintetico.png") });
+  await capture(page, "filtros-aplicados-e-rascunho");
   const direct = validatePdf(await scope.pdf("impressao-direta"), ["Use Imprimir / PDF"], { report: false, maximumPages: 1 });
-  assert.doesNotMatch(direct.text, /0,11|Financeiro|Unidade sintética/);
+  assert.doesNotMatch(direct.text, /0,11|Unidade sintética/);
+
+  let held = scope.hold();
+  const callsBefore = scope.requests.length;
+  await print.click();
+  await held;
+  await modal.waitFor();
+  assert.equal(await modal.getByText("Aguarde enquanto preparamos o Dashboard.").count(), 1);
+  assert.equal(await modal.getByRole("button", { name: "Fechar" }).evaluate(el => el === document.activeElement), true);
+  assert.deepEqual(await buttonLayout(page), alignment, "Preparar mantém a posição dos controles");
+  await print.evaluate(button => button.click());
+  assert.equal(scope.requests.length, callsBefore + 1, "Preparação única mesmo com novo clique");
+  await capture(page, "modal-preparando-impressao");
+  await page.keyboard.press("Escape");
+  await modal.waitFor({ state: "detached" });
+  scope.release();
+  assert.equal(scope.requests.length, callsBefore + 1, "Imprimir não aplica os filtros");
+  assert.equal(await scope.calls(), 0);
+
+  await capture(page, "visao-geral-stone-recolhida", true);
   await prepare(scope, 1);
   assert.deepEqual(scope.requests.at(-1), { p_from: "2026-09-01", p_to: "2026-09-01", p_units: [A], p_scope: "stone", p_daily_month: "2026-09-01" });
-  for (const secret of [B, "Histórica Beta", user.id, user.email]) {
-    assert.ok(!(await page.locator(".sales-print-report").innerHTML()).includes(secret));
-  }
-  const unitPdf = validatePdf(await scope.pdf("stone-unitario"), [
-    "Dashboard gerencial de Vendas", "Unidade sintética de nome extenso", "Região Metropolitana (inativa)", "Foco ativo", "Dia em foco 1",
-    "07/2026", "R$ 0,01", "R$ 0,10", "R$ 0,11", "R$ 0,00", "Status histórico indisponível",
-    "America/Sao_Paulo", "Ajuste mensal", "Composição Stone / PIX",
+  assert.equal(await page.locator(dailyTable).getAttribute("open"), null);
+  const unitPdf = validatePdf(await scope.pdf("visao-geral-stone-recolhida"), [
+    "Dashboard gerencial", "Foco ativo", "Foco no dia 1", "Competência do gráfico",
+    "R$ 0,01", "R$ 0,10", "R$ 0,11", "R$ 0,00", "Status histórico indisponível", "Composição Stone × PIX",
   ]);
-  assert.match(unitPdf.text, /Total do período R\$ 0,01 R\$ 0,10 R\$ 0,11 R\$ 0,00/);
+  assert.doesNotMatch(unitPdf.text, /Histórica Beta|Acumulado sem ajustes|Data Série/i);
   await closed(scope);
   await prepare(scope, 2);
   await page.evaluate(() => { dispatchEvent(new Event("beforeprint")); dispatchEvent(new Event("afterprint")); });
@@ -172,26 +233,48 @@ try {
   validatePdf(await scope.pdf("stone-repetido"), ["R$ 0,11"]);
   await closed(scope);
 
-  phase = "negação, sessão expirada, rede e mudança de grants depois da leitura";
+  phase = "negações, rede, mudanças financeiras e de autorização";
   for (const [outcome, message] of [["deny", /acesso ao recorte mudou/], ["expired", /sessão está indisponível/],
-    ["offline", /não foi possível consultar/i], ["mismatch", /acesso ao recorte mudou/]]) {
+    ["offline", /não foi possível consultar/i], ["mismatch", /acesso ao recorte mudou/],
+    ["changed", /Use Atualizar/], ["daily-changed", /Use Atualizar/]]) {
     scope.setOutcome(outcome);
     await print.click();
     await page.getByRole("alert").filter({ hasText: message }).waitFor();
     assert.equal(await scope.calls(), 3);
-    assert.equal(await page.locator(".sales-print-report").count(), 0);
+    assert.equal(await page.locator(marker).count(), 0);
+    assert.equal(await modal.count(), 0);
+    assert.match(await page.locator(".sales-kpis").first().innerText(), /R\$ 0,11/);
   }
-  let held = scope.hold();
+  held = scope.hold();
   await print.click();
   await held;
   scope.setGrants([]);
   scope.release();
   await page.getByRole("alert").filter({ hasText: /acesso ao recorte mudou/ }).waitFor();
   assert.equal(await scope.calls(), 3);
-  assert.equal(await page.locator(".sales-print-report").count(), 0);
+  assert.equal(await page.locator(marker).count(), 0);
   scope.setGrants([grant(A)]);
 
-  phase = "mudança de filtros durante consulta, resposta obsoleta e nova tentativa";
+  phase = "tempo máximo de preparação";
+  await page.clock.install();
+  held = scope.hold();
+  await print.click();
+  await held;
+  await page.clock.fastForward(45_100);
+  await page.getByRole("alert").filter({ hasText: /demorou mais/ }).waitFor();
+  assert.equal(await modal.count(), 0);
+  assert.equal(await scope.calls(), 3);
+  scope.release();
+
+  phase = "abortar ao mudar detalhes ou URL e repetir com filtros aplicados";
+  held = scope.hold();
+  await print.click();
+  await held;
+  await page.locator(dailyTable).evaluate(detail => { detail.open = true; });
+  await page.getByRole("alert").filter({ hasText: /apresentação mudou/ }).waitFor();
+  scope.release();
+  assert.equal(await scope.calls(), 3);
+
   held = scope.hold();
   await print.click();
   await held;
@@ -199,67 +282,69 @@ try {
     const current = location.pathname + location.search;
     const pending = new URL(location.href);
     pending.searchParams.set("scope", "combined");
-    // URL avançou, mas o React ainda conserva a renderização anterior.
     history.replaceState(history.state, "", pending);
     return current;
   });
   scope.release();
   await page.waitForFunction(() => [...document.querySelectorAll("button")].some(b => b.textContent === "Imprimir / PDF" && !b.disabled));
   assert.equal(await scope.calls(), 3);
-  assert.equal(await page.locator(".sales-print-report").count(), 0);
+  assert.equal(await page.locator(marker).count(), 0);
   await page.evaluate(url => history.replaceState(history.state, "", url), startingUrl);
 
-  held = scope.hold();
-  await print.click();
-  await held;
   await page.getByRole("button", { name: "Aplicar filtros" }).click();
   await page.waitForURL(/scope=combined/);
-  scope.release();
+  await print.waitFor();
   await page.waitForFunction(() => [...document.querySelectorAll("button")].some(b => b.textContent === "Imprimir / PDF" && !b.disabled));
-  assert.equal(await scope.calls(), 3);
-  assert.equal(await page.locator(".sales-print-report").count(), 0);
+  await page.locator(`${dailyTable} > summary`).click();
+  await capture(page, "visao-geral-combinado-aberta", true);
   await prepare(scope, 4);
   assert.equal(scope.requests.at(-1).p_scope, "combined");
-  validatePdf(await scope.pdf("combinado-unitario"), ["Stone + PIX", "R$ 0,40", "R$ 0,29"]);
+  assert.notEqual(await page.locator(dailyTable).getAttribute("open"), null);
+  validatePdf(await scope.pdf("visao-geral-combinado-aberta"), ["Stone + PIX", "R$ 0,40", "R$ 0,29", "Acumulado sem ajustes", "01/07/2026"]);
   await closed(scope);
   await scope.context.close();
 
-  phase = "combinado global, lacunas, status fechado/parcial, rótulos e semântica da série oculta";
+  phase = "fidelidade, estado das séries, grupos e ordem original";
   const sample = await open("from=2026-07&to=2026-09&scope=combined", () => globalPrintFixture(), [grant()]);
-  await sample.page.getByRole("group", { name: "Séries das barras empilhadas" }).getByRole("button", { name: /U002/ }).click();
+  const legend = sample.page.getByRole("group", { name: "Séries das barras empilhadas" });
+  await legend.getByRole("button", { name: /U002/ }).click();
+  assert.equal(await legend.getByRole("button", { name: /U002.*oculta/ }).getAttribute("aria-pressed"), "false");
+  assert.equal(await sample.page.locator(`svg .sales-chart-mark rect[data-unit="${B}"]`).count(), 0);
+  await sample.page.locator(".sales-insight details > summary").click();
+  await capture(sample.page, "visao-geral-series-e-detalhes", true);
   await prepare(sample, 1);
   assert.equal(sample.requests.at(-1).p_daily_month, "2026-09-01");
-  validatePdf(await sample.pdf("executivo-combinado"), [
-    "Visão executiva", "Panorama Gaúcha", "Ranking das unidades", "Resumo financeiro mensal", "Mapa de intensidade",
+  assert.equal(await sample.page.locator(`svg .sales-chart-mark rect[data-unit="${B}"]`).count(), 0);
+  assert.deepEqual(await sample.page.locator(".sales-dashboard table:visible").count(), 3, "Heatmap, resumo e reconciliação existentes");
+  const familiar = validatePdf(await sample.pdf("visao-geral-series-e-detalhes"), [
     "08/2026", "Fechado confirmado", "Parcial até dia 2", "-0,090744%", "05/2026", "R$ 825.752,25",
-    "U002 · Unidade Sintética 2 (inativa)", "Todas as séries autorizadas, inclusive as ocultas", "Indicadores complementares",
-  ]);
+    "Unidade Sintética 2", "oculta", "Precisão dos percentuais", "Indicadores complementares",
+  ], { maximumPages: 15 });
+  ordered(familiar.text, ["Dashboard gerencial", "Panorama Gaúcha", "Desempenho das unidades", "Evolução mensal", "Ranking de unidades",
+    "Composição mensal por unidade", "Comparativo por unidade", "Heatmap", "Resumo mensal", "Ritmo de vendas",
+    "Acumulado diário e projeção", "Indicadores complementares", "Composição Stone × PIX", "Contexto da base e reconciliação"]);
+  assert.doesNotMatch(familiar.text, /Base mensal e comparação|Acumulado sem ajustes|Visão executiva/i);
   await closed(sample);
   await sample.context.close();
 
-  phase = "100 × 24, texto extraível, paginação de tabelas e rótulos vetoriais";
+  phase = "100 × 24, adaptação de largura da mesma matriz e conteúdo além da rolagem";
   const data = globalPrintFixture(true);
   const dense = await open("from=2025-01&to=2026-12&scope=combined", () => data, [grant()], { width: 375, height: 820 });
   assert.ok(await dense.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-  if (process.env.VEN05B_ARTIFACT_DIR) await dense.page.screenshot({ path: join(directory, "dashboard-denso-mobile.png") });
+  await capture(dense.page, "filtros-tela-estreita");
   await prepare(dense, 1);
-  const large = validatePdf(await dense.pdf("denso-100-unidades-24-competencias"), [
-    "U100 · Unidade Sintética 100", "Mapa de intensidade · bloco 6 de 6", dashboardMoney(data.summary.total),
-  ], { maximumPages: 52, minimumPages: 16 });
-  const matrix = large.pages.filter(p => p.includes("Mapa de intensidade · bloco"));
-  const monthly = cleanText(large.pages.filter(p => p.includes("Resumo financeiro mensal")).join(" "));
-  for (const month of data.months) {
-    assert.ok(monthly.includes(dashboardMoney(month.total)), "Total mensal de grande magnitude inteiro no resumo");
-    assert.ok(monthly.includes(dashboardMoney(month.daily_average)), "Média de grande magnitude inteira no resumo");
-  }
-  assert.ok(matrix.length > 10, "Cabeçalhos da matriz se repetem");
-  assert.ok(large.pages.filter(p => p.includes("Ranking das unidades")).length > 1, "Cabeçalho de ranking se repete");
-  const matrixText = cleanText(matrix.join(" "));
+  const rows = dense.page.locator(".sales-heatmap-paper tbody tr");
+  assert.equal(await rows.count(), 600);
+  assert.equal(await dense.page.locator(".sales-ranking li:visible").count(), 100);
+  assert.equal(await dense.page.locator(".sales-heatmap-full").isVisible(), false);
+  const large = validatePdf(await dense.pdf("visao-geral-densa"), [
+    "1. U100", "100. U001", "Heatmap", dashboardMoney(data.summary.total),
+  ], { maximumPages: 85, minimumPages: 16 });
+  const matrixText = cleanText(large.pages.filter(p => /Unidade.*\d\d\/202[56]/i.test(p)).join(" "));
   assert.equal(data.unit_months.length, 2400);
-  for (const cell of data.unit_months) assert.ok(matrixText.includes(dashboardMoney(cell.total)), "Cada uma das 2.400 células é extraível");
+  for (const cell of data.unit_months) assert.ok(matrixText.includes(dashboardMoney(cell.total)), "Cada uma das 2.400 células da tela é extraível");
   await closed(dense);
   await dense.context.close();
-
   phase = "sem movimento";
   const none = await open("from=2026-09&to=2026-09", () => {
     const data = scopedPrintFixture(false);

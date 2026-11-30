@@ -1,126 +1,116 @@
-.sales-print-root { display: none; }
-.sales-print-status {
-  align-self: center;
-  flex-basis: 100%;
-  color: var(--color-text-secondary);
-  font-size: var(--text-size-sm, .8125rem);
-}
-.sales-print-status[role="alert"] { color: var(--color-danger, #9b2727); }
+.sales-print-root, .sales-daily-paper, .sales-heatmap-paper { display: none; }
 
-@page sales-dashboard-report {
+.sales-print-error {
+  flex-basis: 100%;
+  order: 1;
+  margin: 0;
+  color: var(--danger);
+  font-size: .8125rem;
+}
+
+@page sales-dashboard-paper {
   size: A4 landscape;
-  margin: 13mm 14mm 15mm;
-  @bottom-left {
-    content: "Gaúcha Gestão · Vendas / Maquininhas";
-    font: 8pt Arial, sans-serif;
-    color: #41624d;
-  }
-  @bottom-right {
-    content: counter(page) " / " counter(pages);
-    font: 8pt Arial, sans-serif;
-    color: #41624d;
-  }
+  margin: 12mm;
 }
 
 @media print {
-  body:has(> .sales-print-root) > :not(.sales-print-root) { display: none !important; }
-  body:has(> .sales-print-root) { margin: 0; background: white; }
-  .sales-print-root {
+  body:has(> .sales-print-root) > :not(#root, .sales-print-root),
+  body:has(> .sales-print-root:not([data-active])) > #root {
+    display: none !important;
+  }
+  body:has(> .sales-print-root) { margin: 0; }
+  .sales-print-root:not([data-active]) {
     display: block;
-    color: #17291e;
-    background: white;
-    font: 10pt/1.38 Arial, sans-serif;
+    page: sales-dashboard-paper;
+  }
+
+  body:has(> .sales-print-root[data-active]) > #root { display: block !important; }
+  body:has(> .sales-print-root[data-active]) #root :has(.sales-dashboard) > :not(.sales-dashboard, :has(.sales-dashboard)) {
+    display: none !important;
+  }
+  body:has(> .sales-print-root[data-active]) :is(.authenticated-application, .layout, .workspace, main#main) {
+    display: block;
+    width: auto;
+    min-height: 0;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+  }
+  body:has(> .sales-print-root[data-active]) .sales-dashboard {
+    page: sales-dashboard-paper;
     print-color-adjust: exact;
   }
-  .sales-print-instructions, .sales-print-report { page: sales-dashboard-report; }
-  .sales-print-root[data-active="true"] .sales-print-instructions,
-  .sales-print-root:not([data-active="true"]) .sales-print-report { display: none; }
-  .sales-print-root :is(h1, h2, h3, strong, th) { font-weight: 700; }
-  .sales-print-root h1 { color: #123f24; font: 700 24pt/1.14 Arial, sans-serif; margin: 0 0 1mm; }
-  .sales-print-root h2 {
-    color: #123f24;
-    font: 700 15pt/1.25 Arial, sans-serif;
-    margin: 6mm 0 2mm;
-    border-bottom: .45mm solid #a1c1aa;
-    padding-bottom: 1.5mm;
-    break-after: avoid-page;
+
+  .sales-dashboard :is(.page-actions, .sales-dashboard-filters, .sales-daily-select, .sales-tooltip),
+  .sales-dashboard button:not(.sales-rank, .sales-heat-cell, .sales-legend button, .sales-chart-scroll table button) {
+    display: none !important;
   }
-  .sales-print-root h3 { font: 700 11pt/1.25 Arial, sans-serif; margin: 3mm 0 1mm; break-after: avoid-page; }
-  .sales-print-root p { margin: 0 0 2.5mm; orphans: 2; widows: 2; }
-  .sales-print-root small { display: block; margin-top: .6mm; font-size: 9pt; color: #395343; }
-  .sales-print-header {
-    display: flex;
-    justify-content: space-between;
-    gap: 8mm;
-    padding: 2mm 0 3mm;
-    border-top: 1.4mm solid var(--brand-green-700);
-    border-bottom: .3mm solid #a1c1aa;
-    break-inside: avoid-page;
-  }
-  .sales-print-header p:last-child { margin-bottom: 0; }
-  .sales-print-brand { display: flex; align-items: center; gap: 2mm; font-weight: 700; color: #123f24; }
-  .sales-print-mark { width: 10mm; height: 6mm; }
-  .sales-print-issued { text-align: right; font-size: 9pt; color: #395343; }
-  .sales-print-issued time { display: block; font: 700 12pt/1.5 Arial, sans-serif; color: #17291e; }
-  .sales-print-facts, .sales-print-kpis {
-    margin: 2.5mm 0 3mm;
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 2.5mm;
-    break-inside: avoid-page;
-  }
-  .sales-print-facts > div, .sales-print-kpis > div {
-    padding: 2.5mm;
-    background: #f0f6f1;
+  .sales-dashboard details:not([open]) > :not(summary) { display: none !important; }
+  .sales-dashboard .sales-daily-paper { display: block; font-size: .75rem; }
+  .sales-dashboard .sales-heatmap-paper { display: block; }
+  .sales-dashboard .sales-figure:has(.sales-heatmap-paper) .sales-heatmap-full { display: none; }
+  .sales-heatmap-paper > div + div { margin-top: .75rem; }
+
+  .sales-dashboard .sales-analysis-grid { display: block; }
+  .sales-dashboard .sales-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .sales-dashboard .sales-secondary-kpis,
+  .sales-dashboard .sales-insights { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sales-dashboard .sales-insight:last-child { grid-column: auto; }
+  .sales-dashboard :is(.sales-kpi-money, .sales-leader-name, .sales-rank-name strong) {
+    display: block;
+    white-space: normal;
+    overflow: visible;
     overflow-wrap: anywhere;
   }
-  .sales-print-facts dt { font-weight: 700; color: #315340; }
-  .sales-print-facts dd { margin: 1mm 0 0; }
-  .sales-print-kpis > div { border-top: .8mm solid var(--brand-green-700); }
-  .sales-print-kpis > div:last-child { border-color: var(--brand-orange-700); }
-  .sales-print-kpis h3 { margin-top: 0; }
-  .sales-print-kpis strong { display: block; font-size: 15pt; line-height: 1.18; color: #123f24; margin: 1.5mm 0; }
-  .sales-print-kpis strong.sales-print-large-amount { font-size: 11pt; }
-  .sales-print-kpis > div:last-child strong { font-size: 12pt; }
-  .sales-print-note { border-left: .8mm solid var(--brand-orange-700); padding: 1.5mm 2.5mm; background: #fbf3e7; break-inside: avoid-page; }
-  .sales-print-report figure {
-    margin: 2mm 0 4mm;
-    padding: 1.5mm 3mm 2.5mm;
-    border: .25mm solid #cadbd0;
-    border-radius: 1.5mm;
-    break-inside: avoid-page;
+
+  .sales-dashboard :is(.sales-chart-scroll, .sales-ranking, .sales-legend) {
+    overflow: visible;
+    max-height: none;
   }
-  .sales-print-report figcaption { font-size: 9pt; color: #315340; }
-  .sales-print-plot { display: block; width: 100%; height: auto; overflow: visible; }
-  .sales-print-plot text { fill: #315340; font: 12px Arial, sans-serif; }
-  .sales-print-rank { display: block; width: 100%; height: auto; max-height: 4mm; }
-  .sales-print-mix { break-inside: avoid-page; }
-  .sales-print-mix > svg { display: block; width: 100%; }
-  .sales-print-mix .sales-print-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .sales-print-dot { display: inline-block; width: 2mm; height: 2mm; border-radius: 50%; margin-right: 1.5mm; }
-  .sales-print-report table {
-    width: 100%;
+  .sales-dashboard .sales-chart-scroll .sales-plot {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100%;
+    height: auto;
+    break-inside: avoid;
+  }
+  .sales-dashboard :is(.page-title, .sales-applied, .sales-kpis, .sales-insights, .sales-plot, .sales-section-heading, figcaption,
+    .sales-ranking li, .sales-legend button, tr, .sales-definition > div) {
+    break-inside: avoid;
+  }
+  .sales-dashboard :is(.sales-section-heading, figcaption, summary) { break-after: avoid; }
+  .sales-dashboard .sales-legend { display: block; }
+  .sales-dashboard .sales-legend button { margin: .1rem; }
+
+  .sales-dashboard table {
     table-layout: fixed;
     border-collapse: collapse;
-    margin: 2mm 0 4mm;
-    font-size: 9.5pt;
-    font-variant-numeric: tabular-nums;
   }
-  .sales-print-report thead { display: table-header-group; }
-  .sales-print-report tr { break-inside: avoid-page; }
-  .sales-print-report :is(th, td) {
-    padding: 1.6mm 2mm;
-    border: .23mm solid #c9dacf;
-    text-align: left;
-    vertical-align: middle;
-    overflow-wrap: anywhere;
+  .sales-dashboard thead { display: table-header-group; }
+  .sales-dashboard th { letter-spacing: normal; }
+  .sales-dashboard tfoot { display: table-row-group; }
+  .sales-dashboard :is(th, td) {
+    min-width: 0;
+    padding: .35rem;
     white-space: normal;
+    overflow-wrap: anywhere;
   }
-  .sales-print-report th { font: inherit; font-weight: 700; text-transform: none; letter-spacing: normal; }
-  .sales-print-report thead th { background: #e2eee5; color: #173c28; }
-  .sales-print-report .sales-print-table-title th { background: #205b39; color: white; font-size: 10pt; }
-  .sales-print-report tbody tr:nth-child(even) { background: #f4f8f4; }
-  .sales-print-report tbody tr.sales-print-selected { background: #faedd9; font-weight: 700; }
-  .sales-print-units li { break-inside: avoid-page; overflow-wrap: anywhere; }
-  .sales-print-report section > h2 + p { break-inside: avoid-page; break-after: avoid-page; }
+  .sales-dashboard :is(.sales-heatmap-full, .sales-heatmap-paper) th:first-child { width: 24%; }
+  .sales-dashboard .sales-heat-cell {
+    min-width: 0;
+    min-height: 0;
+    padding: .35rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .sales-dashboard :is(th, td) button:not(.sales-heat-cell) {
+    padding: 0;
+    min-height: 0;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    color: inherit;
+  }
+  .sales-dashboard :is(.sales-rank, .sales-heat-cell, .sales-legend button, th button, td button) { cursor: default; }
 }

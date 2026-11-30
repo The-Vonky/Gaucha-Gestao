@@ -48,10 +48,11 @@ export async function verifySalesPrintIdentity({ sql, rest, responseOf, identity
       await page.getByRole("button", { name: "Entrar", exact: true }).click();
       await page.getByRole("button", { name: "Imprimir / PDF", exact: true }).click();
       await page.waitForFunction(() => window.salesPrintCalled === true);
-      const text = await page.locator(".sales-print-report").textContent();
+      assert.equal(await page.locator(".sales-print-root[data-active]").count(), 1);
+      const text = await page.locator(".sales-dashboard").textContent();
       assert.ok(text.includes("Sem movimento no período") && text.includes("Fixture GG05B A") && !text.includes("Fixture GG05B B"));
       await page.pdf({ preferCSSPageSize: true, printBackground: true });
-      await page.locator(".sales-print-report").waitFor({ state: "detached" });
+      await page.locator(".sales-print-root[data-active]").waitFor({ state: "detached" });
     } finally {
       await browser.close();
     }

@@ -82,9 +82,10 @@ flowchart LR
   F --> D
 ```
 
-Na candidata [VEN-05B](VEN05B_PRINT_PDF.md), **Imprimir / PDF** emite a visão
-gerencial após revalidar sessão e recorte aplicado. A folha inclui todas as
-séries autorizadas, inclusive as ocultas visualmente na legenda do Dashboard.
+Na candidata [VEN-05B](VEN05B_PRINT_PDF.md), **Imprimir / PDF** fica à esquerda
+na linha de ações do card de filtros. A impressão reutiliza a própria Visão geral
+após revalidar sessão e conferir a equivalência dos dados. O papel conserva o
+estado das séries e das seções expansíveis.
 
 ## Filtros e foco
 
@@ -105,7 +106,8 @@ entre montagens da área. Retornar após CRUD refaz a leitura.
 
 UUID inválido ou fora do escopo gera indisponibilidade; não vira filtro global.
 O banco verifica novamente a autorização. Se todas excederem 100, a resposta é erro,
-sem total parcial; **Recorte direto por UUID** permite escolher uma unidade autorizada.
+sem total parcial. Use um link direto `?unit=<UUID>` para uma unidade autorizada.
+O card de filtros usa o seletor principal de unidade e dispensa **Filtros avançados**.
 Uma seleção unitária não descobre nomes de outras unidades. Seletores mostram somente
 o catálogo do payload corrente; comparar tudo permite consultar novamente o conjunto.
 Competências inicial/final usam selects nativos de mês/ano; os anos são navegáveis
@@ -114,7 +116,8 @@ aplicado em **Aplicar filtros** e sobrevive à troca diária. **Redefinir** desc
 rascunho. O seletor dentro do card diário altera somente `daily`, limpa `day` e lê a
 mesma RPC, com loading/erro/retry locais. Mantém os agregados principais e a janela;
 opções são competências com movimento no payload, com status parcial/indeterminado.
-Sem seleção explícita, usa a última disponível. O avançado acompanha o mesmo estado.
+Sem seleção explícita, usa a última disponível. O seletor do gráfico mantém o controle
+interativo da competência diária.
 Ao editar a janela, competência diária fora dela é limpa antes de aplicar.
 Competência diária fora da janela em URL direta é recusada. Respostas antigas são descartadas por
 cleanup da requisição; resultado é vinculado a identidade, grants, filtros e revisão.

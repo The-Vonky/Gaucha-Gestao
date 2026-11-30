@@ -29,7 +29,10 @@ export async function verifyPrintAccess(token: string, userId: string, grantKey:
   // O gateway desse modo restringe o acesso direto a /auth/v1/user.
   const [user, identity, access] = await Promise.all([
     identityEnabled ? undefined : client.auth.getUser(token),
-    identityEnabled ? identityStatus(token).catch(() => null) : undefined,
+    identityEnabled ? identityStatus(token).catch(error => {
+      if (error instanceof TypeError) throw new SalesPrintError(networkError);
+      return null;
+    }) : undefined,
     database().rpc("my_access").setHeader("Authorization", `Bearer ${token}`).abortSignal(signal),
   ]);
   signal.throwIfAborted();
@@ -62,5 +65,24 @@ export function verifyPrintEnvelope(data: SalesDashboard, filters: DashboardFilt
     || data.unit_months.some(m => !ids.has(m.unit_id))
     || data.daily.points.some(p => !ids.has(p.unit_id))) {
     throw new SalesPrintError(accessError);
+  }
+}
+
+function analyticKey(value: unknown) {
+  return JSON.stringify(value, (_key, field: unknown) =>
+    field && typeof field === "object" && !Array.isArray(field)
+      ? Object.fromEntries(Object.entries(field).sort(([a], [b]) => a.localeCompare(b)))
+      : field);
+}
+
+export function verifyVisibleDashboard(
+  fresh: SalesDashboard, dashboard: SalesDashboard, daily: Pick<SalesDashboard, "daily" | "months">,
+) {
+  // O painel preserva os agregados principais ao trocar a competência diária.
+  // Cada parte visível precisa coincidir com a mesma leitura recém-autorizada.
+  const comparableMain = (value: SalesDashboard) => ({ ...value, daily: undefined });
+  if (analyticKey(comparableMain(fresh)) !== analyticKey(comparableMain(dashboard))
+    || analyticKey({ daily: fresh.daily, months: fresh.months }) !== analyticKey(daily)) {
+    throw new SalesPrintError("Os dados do Dashboard mudaram. Use Atualizar, confira os valores e tente imprimir novamente.");
   }
 }

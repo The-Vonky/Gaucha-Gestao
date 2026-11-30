@@ -141,17 +141,28 @@ export const Stacked = memo(function Stacked({ data, onFocus }: { data: SalesDas
   </Figure>;
 });
 
-export const Heatmap = memo(function Heatmap({ data, onFocus }: { data: SalesDashboard; onFocus: Focus }) {
+export const Heatmap = memo(function Heatmap({ data, onFocus, paper = false }: { data: SalesDashboard; onFocus: Focus; paper?: boolean }) {
   const matrix = useMemo(() => new Map(data.unit_months.map(c => [`${c.unit_id}/${c.competency}`, c])), [data.unit_months]);
-  return <Figure title="Heatmap · unidade × competência" description="A intensidade vem do contrato analítico. Cada célula informa seu valor e pode ser selecionada por Enter ou Espaço.">
-    <Scroll label="Heatmap de vendas"><table><thead><tr><th scope="col">Unidade</th>{data.months.map(m => <th key={m.competency} scope="col">{competency(m.competency)}{m.partial === true ? " · parcial" : ""}</th>)}</tr></thead>
-      <tbody>{data.units.map(u => <tr key={u.id}><th scope="row"><span className="sales-swatch" style={{ background: unitColor(u.id) }} aria-hidden="true" /> {u.code} · {u.name}{!u.active && " (inativa)"}</th>{data.months.map(m => {
+  const table = (months: SalesDashboard["months"]) => <Scroll label="Heatmap de vendas"><table><thead><tr><th scope="col">Unidade</th>{months.map(m => <th key={m.competency} scope="col">{competency(m.competency)}{m.partial === true ? " · parcial" : ""}</th>)}</tr></thead>
+      <tbody>{data.units.map(u => <tr key={u.id}><th scope="row"><span className="sales-swatch" style={{ background: unitColor(u.id) }} aria-hidden="true" /> {u.code} · {u.name}{!u.active && " (inativa)"}</th>{months.map(m => {
         const c = matrix.get(`${u.id}/${m.competency}`)!;
         return <td key={m.competency}><button className="sales-heat-cell" data-intensity={c.intensity}
           style={{ backgroundColor: `color-mix(in srgb, var(--brand-green-600) ${8 + intensity(c.intensity) * 30}%, var(--color-surface))` }}
           aria-label={`Focar célula ${u.code} · ${u.name}, ${competency(m.competency)}: ${money(c.total)}${zero(c.total) ? ", sem movimento financeiro" : ""}`}
           onClick={() => onFocus(u.id, m.competency)}>{money(c.total)}{zero(c.total) && <small>Sem movimento financeiro</small>}</button></td>;
-      })}</tr>)}</tbody></table></Scroll>
+      })}</tr>)}</tbody></table></Scroll>;
+
+  // A mesma matriz continua em faixas de competências quando excede a largura do A4.
+  const columnsPerSheet = 4;
+  const bands = paper && data.months.length > columnsPerSheet
+    ? Array.from({ length: Math.ceil(data.months.length / columnsPerSheet) }, (_, i) =>
+      data.months.slice(i * columnsPerSheet, (i + 1) * columnsPerSheet))
+    : [];
+  return <Figure title="Heatmap · unidade × competência" description="A intensidade vem do contrato analítico. Cada célula informa seu valor e pode ser selecionada por Enter ou Espaço.">
+    <div className="sales-heatmap-full">{table(data.months)}</div>
+    {bands.length > 0 && <div className="sales-heatmap-paper">
+      {bands.map(months => <div key={months[0].competency}>{table(months)}</div>)}
+    </div>}
   </Figure>;
 });
 
@@ -164,17 +175,24 @@ export const DailyAnalysis = memo(function DailyAnalysis({ data, analysis, daily
   const source = analysis ?? (!onDailyMonthChange ? data : undefined);
   const daily = source?.daily ?? { competency: null, reference_month: null, cutoff_day: null, points: [], totals: [] };
   const chosen = dailyMonth || available.at(-1)?.competency.slice(0, 7) || "";
+  const selectedMonth = available.find(m => m.competency.slice(0, 7) === chosen);
+  const monthLabel = (m: SalesDashboard["months"][number]) =>
+    `${competencyLabel(m.competency)}${m.partial === true ? " · parcial" : m.partial === null ? " · status indeterminado" : ""}`;
+  const fallbackLabel = chosen ? `${competencyLabel(chosen)} · sem movimento` : "Sem competências disponíveis";
   const { month, observed: current, reference, estimate } = dailySeries({ daily, months: source?.months ?? [] });
   const scale = chartScale([...current, ...reference].map(p => p.cumulative).concat(estimate ?? "0.00"));
   const maxDay = Math.max(month?.days_in_month ?? 31, ...reference.map(p => p.day));
   const observed = current.at(-1);
   const selected = current.find(p => String(p.day) === day);
   return <Figure title="Acumulado diário e projeção" description={<>{daily.cutoff_day !== null && `Corte até dia ${daily.cutoff_day}. `}Ajustes mensais não são distribuídos entre dias.</>}
-    controls={onDailyMonthChange && <label className="sales-daily-select">Competência do gráfico<select aria-label="Competência do gráfico" value={chosen}
-      disabled={!available.length} onChange={e => onDailyMonthChange(e.target.value)}>
-      {!available.some(m => m.competency.slice(0, 7) === chosen) && <option value={chosen}>{chosen ? `${competencyLabel(chosen)} · sem movimento` : "Sem competências disponíveis"}</option>}
-      {available.map(m => <option key={m.competency} value={m.competency.slice(0, 7)}>{competencyLabel(m.competency)}{m.partial === true ? " · parcial" : m.partial === null ? " · status indeterminado" : ""}</option>)}
-    </select></label>}>
+    controls={onDailyMonthChange && <>
+      <label className="sales-daily-select">Competência do gráfico<select aria-label="Competência do gráfico" value={chosen}
+        disabled={!available.length} onChange={e => onDailyMonthChange(e.target.value)}>
+        {!selectedMonth && <option value={chosen}>{fallbackLabel}</option>}
+        {available.map(m => <option key={m.competency} value={m.competency.slice(0, 7)}>{monthLabel(m)}</option>)}
+      </select></label>
+      <span className="sales-daily-paper">Competência do gráfico · {selectedMonth ? monthLabel(selectedMonth) : fallbackLabel}</span>
+    </>}>
     <div aria-busy={loading} className="sales-daily-content">
     {loading && <p role="status" className="sales-chart-note">Carregando competência diária…</p>}
     {error && <p role="alert">{error} <button type="button" onClick={onRetry}>Tentar novamente no gráfico</button></p>}

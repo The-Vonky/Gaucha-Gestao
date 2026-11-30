@@ -1,142 +1,170 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { useLocation } from "react-router-dom";
 import { useAuth } from "../../../core/auth/AuthProvider";
+import { LoadingState, Modal } from "../../../shared/ui";
 import { salesDashboard } from "../api";
-import type { DashboardSelection } from "../dashboard";
 import type { DashboardFilters, SalesDashboard } from "../types";
-import { printGrantKey, printMessage, verifyPrintAccess, verifyPrintEnvelope } from "./authorize";
-import { SalesPrintReport } from "./SalesPrintReport";
+import { printGrantKey, printMessage, verifyPrintAccess, verifyPrintEnvelope, verifyVisibleDashboard } from "./authorize";
 import "./print.css";
 
-type PreparedReport = { data: SalesDashboard; readAt: Date; selection: DashboardSelection };
 const browserLocation = () => window.location.pathname + window.location.search + window.location.hash;
+const presentationChanged = "A apresentação mudou durante a preparação. Confira a Visão geral e tente novamente.";
+const visualChange = (records: MutationRecord[]) =>
+  records.some(record => (record.target as Element).matches("details, .sales-legend button"));
 
-export function SalesPrintAction({ filters, selection, blocked, revision }: {
-  filters: DashboardFilters; selection: DashboardSelection; blocked: boolean; revision: string;
+type PrintAttempt = {
+  controller: AbortController;
+  observer: MutationObserver;
+  timer: number;
+  printed: boolean;
+  inPrintMedia: boolean;
+};
+
+export function SalesPrintAction({ filters, snapshot, dailySnapshot, blocked, revision, onPaperChange }: {
+  filters: DashboardFilters;
+  snapshot?: SalesDashboard;
+  dailySnapshot?: Pick<SalesDashboard, "daily" | "months">;
+  blocked: boolean;
+  revision: string;
+  onPaperChange: (ready: boolean) => void;
 }) {
   const { session, grants } = useAuth();
   const { pathname, search, hash } = useLocation();
   const location = pathname + search + hash;
   const grantKey = printGrantKey(grants);
-  const context = JSON.stringify([session?.user.id, grantKey, selection, filters.daily_month, blocked, revision]);
+  const context = JSON.stringify([session?.user.id, grantKey, filters, blocked, revision]);
   const token = session?.access_token;
   const hintId = useId();
   const button = useRef<HTMLButtonElement>(null);
-  const root = useRef<HTMLDivElement>(null);
-  const attempt = useRef<AbortController | null>(null);
-  const print = useRef<() => void>(() => {});
-  const [report, setReport] = useState<PreparedReport | null>(null);
+  const marker = useRef<HTMLDivElement>(null);
+  const attempt = useRef<PrintAttempt | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  const discard = useCallback(() => {
+    const current = attempt.current;
+    attempt.current = null;
+    if (marker.current) delete marker.current.dataset.active;
+    if (!current) return;
+    window.clearTimeout(current.timer);
+    current.observer.disconnect();
+    current.controller.abort();
+  }, []);
+
+  const finish = useCallback((message = "") => {
+    discard();
+    onPaperChange(false);
+    setBusy(false);
+    setError(message);
+    requestAnimationFrame(() => button.current?.focus({ preventScroll: true }));
+  }, [discard, onPaperChange]);
+
   useLayoutEffect(() => {
-    const surface = root.current!;
-    let printed = false;
-    let fallback: number | undefined;
     const media = window.matchMedia?.("print");
-    let enteredPrintMedia = false;
-    function release() {
-      window.clearTimeout(fallback);
-      delete surface.dataset.active;
-      enteredPrintMedia = false;
-      printed = false;
-      attempt.current?.abort();
-      attempt.current = null;
-    }
     function close() {
-      if (!surface.dataset.active) return;
-      release();
-      setReport(null);
-      setBusy(false);
-      requestAnimationFrame(() => button.current?.focus());
+      if (marker.current?.dataset.active) finish();
     }
     function beforePrint() {
-      if (!surface.dataset.active) return;
-      if (printed || browserLocation() !== location) close();
-      else {
-        printed = true;
-        window.clearTimeout(fallback);
-        fallback = window.setTimeout(close, 60_000);
+      const current = attempt.current;
+      if (!current || !marker.current?.dataset.active) return;
+      if (current.printed || browserLocation() !== location) {
+        finish();
+        return;
       }
+      current.printed = true;
+      window.clearTimeout(current.timer);
+      current.timer = window.setTimeout(close, 60_000);
     }
     function mediaChanged(event: MediaQueryListEvent) {
-      if (!surface.dataset.active) return;
-      if (event.matches) enteredPrintMedia = true;
-      else if (enteredPrintMedia) close();
+      const current = attempt.current;
+      if (!current || !marker.current?.dataset.active) return;
+      if (event.matches) current.inPrintMedia = true;
+      else if (current.inPrintMedia) close();
     }
-    setReport(null);
+    onPaperChange(false);
     setBusy(false);
     setError("");
-    print.current = () => {
-      surface.dataset.active = "true";
-      fallback = window.setTimeout(close, 10_000);
-      try {
-        window.print();
-      } catch (error) {
-        window.clearTimeout(fallback);
-        throw error;
-      }
-    };
     window.addEventListener("beforeprint", beforePrint);
     window.addEventListener("afterprint", close);
     media?.addEventListener("change", mediaChanged);
     return () => {
-      release();
+      discard();
       window.removeEventListener("beforeprint", beforePrint);
       window.removeEventListener("afterprint", close);
       media?.removeEventListener("change", mediaChanged);
     };
-  }, [context, token, location]);
+  }, [context, token, location, snapshot, dailySnapshot, discard, finish, onPaperChange]);
 
   async function prepare() {
-    if (blocked || !session || !token || attempt.current || browserLocation() !== location) return;
+    const dashboard = button.current?.closest(".sales-dashboard");
+    if (blocked || !snapshot || !dailySnapshot || !session || !token || !dashboard
+      || attempt.current || browserLocation() !== location) return;
+
     const controller = new AbortController();
-    attempt.current = controller;
     const { signal } = controller;
-    const surface = root.current!;
-    function assertCurrent() {
+    const observer = new MutationObserver(records => {
+      if (visualChange(records)) {
+        finish(presentationChanged);
+      }
+    });
+    observer.observe(dashboard, { subtree: true, attributes: true, attributeFilter: ["open", "aria-pressed"] });
+    const current = {
+      controller, observer, printed: false, inPrintMedia: false,
+      timer: window.setTimeout(() => finish("A preparação demorou mais que o esperado. Confira a conexão e tente novamente."), 45_000),
+    };
+    attempt.current = current;
+    const assertCurrent = () => {
       signal.throwIfAborted();
       // A URL pode avançar antes do commit da transição de rota do React.
       if (browserLocation() !== location) throw new DOMException("Recorte alterado", "AbortError");
-    }
+      if (visualChange(observer.takeRecords())) {
+        finish(presentationChanged);
+        signal.throwIfAborted();
+      }
+    };
+
     setBusy(true);
     setError("");
     try {
       await verifyPrintAccess(token, session.user.id, grantKey, signal);
-      const data = await salesDashboard(filters, token);
-      const readAt = new Date();
       assertCurrent();
-      // A folha usa recursos vetoriais inline e a tipografia do próprio aplicativo.
+      const data = await salesDashboard(filters, token, signal);
+      assertCurrent();
       await document.fonts?.ready;
+      assertCurrent();
       const confirmed = await verifyPrintAccess(token, session.user.id, grantKey, signal);
       assertCurrent();
       verifyPrintEnvelope(data, filters, confirmed);
-      flushSync(() => setReport({ data, readAt, selection }));
+      verifyVisibleDashboard(data, snapshot, dailySnapshot);
+
+      flushSync(() => {
+        setBusy(false);
+        onPaperChange(true);
+      });
       assertCurrent();
-      print.current();
+      window.clearTimeout(current.timer);
+      current.timer = window.setTimeout(() => finish(), 10_000);
+      marker.current!.dataset.active = "true";
+      window.print();
     } catch (cause) {
-      if (signal.aborted) return;
-      delete surface.dataset.active;
-      setReport(null);
-      attempt.current = null;
-      setBusy(false);
-      if (browserLocation() === location) setError(printMessage(cause));
+      if (!signal.aborted) finish(browserLocation() === location ? printMessage(cause) : "");
     }
   }
 
   return <>
-    <button ref={button} type="button" onClick={() => void prepare()} disabled={blocked || busy}
-      aria-describedby={hintId} title="Usa os filtros aplicados e todas as séries autorizadas">Imprimir / PDF</button>
-    <span className="visually-hidden" id={hintId}>Usa os filtros aplicados e todas as séries autorizadas, inclusive as ocultas no gráfico.</span>
-    {busy && <span className="sales-print-status" role="status">Preparando impressão…</span>}
-    {error && <span className="sales-print-status" role="alert">{error}</span>}
-    {createPortal(<div className="sales-print-root" ref={root}>
-      <div className="sales-print-instructions">
+    <button ref={button} type="button" onClick={() => void prepare()} disabled={blocked || !snapshot || !dailySnapshot || busy}
+      aria-describedby={hintId} title="Imprime a Visão geral com o recorte aplicado">Imprimir / PDF</button>
+    <span className="visually-hidden" id={hintId}>Mantém os filtros aplicados, as séries visíveis e as seções abertas da Visão geral.</span>
+    {error && <p className="sales-print-error" role="alert">{error}</p>}
+    {createPortal(<>
+      <div className="sales-print-root" ref={marker}>
         <h1>Impressão do Dashboard de Vendas</h1>
-        <p>Use <strong>Imprimir / PDF</strong> no Dashboard para consultar seu recorte e preparar o relatório.</p>
+        <p>Use <strong>Imprimir / PDF</strong> no Dashboard para conferir seu recorte e preparar a impressão.</p>
       </div>
-      {report && <SalesPrintReport {...report} />}
-    </div>, document.body)}
+      {busy && <Modal title="Preparando impressão…" onClose={() => finish()}>
+        <LoadingState label="Aguarde enquanto preparamos o Dashboard." />
+      </Modal>}
+    </>, document.body)}
   </>;
 }

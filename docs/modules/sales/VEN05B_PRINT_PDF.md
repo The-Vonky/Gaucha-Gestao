@@ -1,63 +1,61 @@
-# VEN-05B — Impressão e PDF do Dashboard gerencial de Vendas
+# VEN-05B — Impressão e PDF da Visão geral de Vendas
 
-Candidata para homologação no DEV pessoal. Baseline `f6673f53940ab8f42c1eba01ebd0c8e4dc086c6c` (PR #141). O merge exige revisão e aceite do mantenedor. VEN-06, VEN-07 e VEN-08 conservam os próprios critérios. PROD NO-GO.
+Candidata à nova homologação no DEV pessoal pela [PR #142](https://github.com/The-Vonky/Gaucha-Gestao/pull/142). A revisão manual do mantenedor no Firefox avaliou o SHA `ffc2211e372f5447f94a819ddcff686d3aeaafd1` e definiu que a impressão deve reproduzir a Visão geral existente, com as séries visíveis e ocultas e as seções abertas ou recolhidas no momento da emissão. Esta decisão substitui a apresentação gerencial alternativa da primeira rodada.
 
 ## Uso
 
-Na [Visão geral de Vendas](VEN04B_DASHBOARD_UI.md), use **Imprimir / PDF** depois de aplicar os filtros e escolher a competência diária. O diálogo nativo permite imprimir ou salvar como PDF. Use A4 em paisagem e escala padrão para a diagramação prevista. Os controles de papel, escala, margens e cabeçalhos próprios do navegador dependem do diálogo disponível.
+Use **Imprimir / PDF** na segunda linha do card de filtros. A opção **Ir para lançamentos** continua no cabeçalho. A impressão usa os filtros aplicados e a competência do gráfico diário. O período, a unidade, Stone ou Stone + PIX e o foco por unidade, competência ou dia permanecem na URL. O card deixou de ter **Filtros avançados**. O seletor do gráfico continua sendo a interface para mudar a competência diária. Links diretos válidos, validações, autorizações, histórico de navegação e limites da consulta continuam previstos na [VEN-04B](VEN04B_DASHBOARD_UI.md).
 
-O relatório reflete o período efetivo, o escopo Stone ou Stone + PIX, as unidades autorizadas, a competência diária e o foco aplicado na URL. O dia em foco é destacado no acumulado e na tabela, mantendo a série completa da competência. A competência implícita é fixada pela seleção exibida quando disponível. A indicação de foco inclui a janela base do Dashboard. Os rascunhos do formulário ficam na tela até a aplicação. A dica da ação e a legenda do relatório informam que séries ocultas no gráfico continuam incluídas no recorte financeiro.
+Durante a preparação, o modal institucional **Preparando impressão…** usa o componente compartilhado de Comunicados. Feche o modal ou pressione Esc para cancelar. Se a conexão ficar pendente por 45 segundos, o modal fecha e permite nova tentativa. O modal é removido antes do diálogo nativo e a ação volta a receber foco ao sair do fluxo.
 
-O estado **Preparando impressão…** acompanha a consulta. Para a falta de movimento, o relatório indica a ausência de competências e mantém o contexto autorizado. Em caso de recusa, sessão indisponível ou falha de rede, o diálogo fica fechado. Atualize o Dashboard ou entre novamente de acordo com a mensagem. Outra tentativa parte da ação **Imprimir / PDF**.
+Escolha A4 paisagem e o formato **Original** no Firefox. Em **Mais configurações**, desmarque **Imprimir cabeçalhos e rodapés** para retirar endereço, data e numeração do navegador. Ative **Imprimir planos de fundo** para conservar as cores do Dashboard. Essas preferências pertencem ao diálogo do Firefox. [Ajuda do Firefox](https://support.mozilla.org/pt-BR/kb/como-imprimir-paginas-web-no-firefox)
 
 ## Consulta e autorização
 
 ```mermaid
 flowchart LR
-  UI["Imprimir / PDF no Dashboard"] --> S["Sessão e grants atuais"]
-  S --> RPC["sales_dashboard com o recorte aplicado e a competência diária"]
-  RPC --> AUTH["Banco: perfil ativo e sales.dashboard.read no escopo"]
-  AUTH --> CHECK["Revalidar sessão, grants e recorte recebido"]
-  CHECK --> PAGE["Montar HTML e SVG temporários"]
-  PAGE --> PRINT["Diálogo nativo de impressão"]
-  PRINT --> CLEAR["Fechar ou cancelar e remover o relatório"]
-  DIRECT["Ctrl+P ou menu do navegador fora da emissão"] --> INFO["Instrução para iniciar pelo Dashboard"]
+  UI["Imprimir / PDF no card de filtros"] --> BUSY["Modal de preparação"]
+  BUSY --> S["Conferir sessão e grants"]
+  S --> RPC["sales_dashboard com o recorte e a competência aplicados"]
+  RPC --> CHECK["Revalidar acesso e conferir os dados exibidos"]
+  CHECK -->|"Dados ou estado diferentes"| RETRY["Interromper e orientar nova tentativa"]
+  CHECK -->|"Leitura coincide com a tela"| CLOSE["Fechar modal e preparar CSS de impressão"]
+  CLOSE --> PRINT["Imprimir a própria Visão geral"]
+  PRINT --> CLEAR["Limpar estado temporário e devolver foco"]
+  DIRECT["Ctrl+P fora da emissão"] --> INFO["Instrução de uso"]
 ```
 
-- A [VEN-03](VEN03_ANALYTICS.md) continua dona do envelope analítico. Uma leitura com o token da sessão verificada traz indicadores, séries, ajustes agregados e metadados no mesmo snapshot. O horário da resposta é exibido em `America/Sao_Paulo`.
-- A aplicação verifica a sessão e `core.my_access` antes e depois da RPC. No DEV com Identity, `/auth/v1/identity/me` confirma a sessão junto ao GoTrue e verifica sua admissão. O perfil padrão usa `auth.getUser`. Após a última conferência, a aplicação verifica o recorte recebido e a sessão local antes de montar a folha. Filtro aplicado, foco, revisão, sessão ou grants que mudem durante a preparação invalidam a tentativa.
-- A ação usa `sales.dashboard.read` global ou por unidade. Platform Administrator, Sales Manager e Sales Viewer seguem a composição [GG-04](../../architecture/AUTHORIZATION.md#perfis-institucionais-de-vendas--gg-04). Uma concessão somente setorial é insuficiente. Papel granular com leitura gerencial pode imprimir os agregados. A interface envia somente a RPC gerencial e preserva a visibilidade de unidades inativas e a indisponibilidade do status histórico no acesso unitário. Lançamentos brutos, motivos privados, identificadores técnicos e dados de perfil ficam fora do relatório. As duas ações de [Excel](VEN05A_EXCEL_EXPORT.md) seguem em Lançamentos.
-- A folha é montada em memória, na própria página, com SVGs inline e CSS de impressão escopado à rota. O ciclo nativo remove a folha e restitui o foco também no cancelamento. Há limpeza por mudança de contexto e expiração da montagem temporária para navegadores que não sinalizem o fim. Ctrl+P e o menu, fora da emissão ativa, mostram uma instrução sem dados gerenciais.
-- O navegador controla o diálogo e os arquivos emitidos. Uma página já capturada ou um PDF já salvo continua disponível ao destinatário. A revalidação cobre a preparação até a abertura da impressão. Alterações no servidor posteriores à última conferência podem ocorrer enquanto o navegador mantém sua prévia.
+- A [VEN-03](VEN03_ANALYTICS.md) continua sendo a fonte do envelope. A aplicação consulta `sales_dashboard` com o token da sessão verificada e confere `core.my_access` antes e depois da RPC. No DEV com Identity, `/auth/v1/identity/me` confirma a sessão com o GoTrue e verifica sua admissão. O perfil padrão usa `auth.getUser`.
+- A mesma leitura recém-autorizada precisa coincidir com os agregados principais e a parte diária já exibida. Quando os envelopes diferem, a tentativa termina com a orientação **Use Atualizar, confira os valores e tente imprimir novamente**. Alterações de sessão, grants, recorte, URL, séries ou seções durante a preparação invalidam a tentativa. A preparação pode ser cancelada, e o retorno atrasado fica impedido de iniciar a impressão.
+- São elegíveis os grants de `sales.dashboard.read` globais ou unitários. Platform Administrator, Sales Manager e Sales Viewer seguem a [GG-04](../../architecture/AUTHORIZATION.md#perfis-institucionais-de-vendas--gg-04). Uma concessão exclusivamente setorial é insuficiente. O alcance da impressão é o do Dashboard autorizado, com as mesmas restrições de status histórico do acesso unitário. Lançamentos brutos, justificativas privadas e dados de perfil ficam fora da folha. As duas ações [Excel](VEN05A_EXCEL_EXPORT.md) continuam em Lançamentos.
+- Ctrl+P e o menu do navegador mostram uma instrução fora da emissão preparada. A folha autorizada é limpa ao fechar ou cancelar, com salvaguarda para browsers sem evento de fechamento. A aplicação controla a preparação até a abertura da impressão. O navegador controla a prévia, as preferências e o arquivo já salvo.
 
-## Layout e integridade financeira
+## Apresentação e precisão
 
-- A4 paisagem (297 × 210 mm), margens de 13 mm no topo, 14 mm nas laterais e 15 mm no rodapé. Marca Elo versionada, verde institucional e laranja de apoio. Paginação com cabeçalhos repetidos, número da folha e quebra entre linhas de tabela. A ordem de leitura começa pela visão executiva e pelo Panorama Gaúcha.
-- Evolução, média mensal, ranking completo conforme a RPC, empilhadas e mapa de intensidade compõem a análise por unidade. O mapa tem blocos de até quatro competências e repete o contexto em continuação. Os gráficos usam marcações estáticas e as tabelas dão acesso aos valores completos, inclusive no limite de 100 unidades, 24 competências e 2.400 células. O limite da consulta é aquele da VEN-03.
-- Resumo financeiro mensal, acumulado diário observado, referência anterior disponível e projeção válida mantêm suas bases. A referência pode preceder o período solicitado. As lacunas e os cortes são identificados. Ajustes mensais aparecem na reconciliação e ficam fora dos dias. A composição Stone/PIX inclui os dois métodos conforme o contrato. Valores nulos são apresentados como indisponíveis.
-- O relatório formata as strings monetárias da RPC em BRL e conserva os centavos. A diferença de reconciliação vem do SQL, incluindo o consolidado do período. As conversões numéricas dos gráficos são geométricas. A reconciliação interna é uma conferência aritmética. A conciliação bancária tem validação própria.
+- A folha usa os próprios cards, gráficos SVG, ranking, tabelas e estilos Elo da Visão geral, na ordem da tela. A4 paisagem com margens de 12 mm. A folha oculta a navegação, os comunicados externos, os controles de ação e os tooltips flutuantes. O valor selecionado no gráfico diário, as legendas e o conteúdo dentro dos controles analíticos continuam legíveis.
+- As listas de ranking e legendas são impressas ao longo da extensão vertical. O heatmap com mais de quatro competências continua horizontalmente em faixas da mesma tabela, com as competências e nomes de unidades repetidos como cabeçalhos e identificadores das linhas. Tabelas continuam verticalmente com cabeçalhos repetidos. Gráficos se ajustam proporcionalmente à largura do papel.
+- Uma série oculta continua oculta no gráfico impresso. Os totais e o heatmap preservam o recorte financeiro. Uma seção recolhida imprime o resumo que a identifica. Uma seção aberta imprime seu conteúdo. Rótulos de tooltip não são materializados como novas tabelas ou indicadores. Valores completos já presentes no resumo mensal, heatmap, ranking, reconciliação e seções abertas continuam disponíveis como texto selecionável.
+- Valores, formatos monetários, centavos e reconciliação são os da interface e do contrato VEN-03. O limite autorizado continua sendo 100 unidades, 24 competências e 2.400 células na consulta. As fórmulas, a granularidade de Stone/PIX e os ajustes mensais continuam definidos no motor analítico.
 
-## Aceite e evidências
+## Aceite e validação
 
-| Referência | Evidência para revisão |
+| Referência | Evidência |
 | --- | --- |
-| VEN-F19 / EQ-31 / VEN-D01 | Impressão da visão gerencial, A4 paisagem, gráficos vetoriais, contexto e valores legíveis em tabelas paginadas. |
-| A2 / VEN-D12 | Fixtures de R$ 0,01, R$ 0,10, totais grandes, referência fora da janela, lacunas, percentuais negativos ou indisponíveis e reconciliação. A suíte analítica existente confronta os centavos com o SQL. |
-| A5 / GG-04 | Auth, Identity e PostgREST com administrador, Manager e Viewer, escopos global/unitário, unidade indevida, ausência de grant, logout e perfil inativo. A matriz SQL cobre a concessão setorial. O teste do navegador confere concessão alterada durante a preparação, sessão expirada simulada e resposta fora do recorte. |
-| A7 / VEN-D08 | PDF com texto extraível, sem controles, com valores auxiliares e títulos repetidos. As suítes de Excel verificam os dois downloads em Lançamentos. |
-| A8 | Checks de código e documentação, SQL analítico e de operações, Chromium/Poppler, regressão XLSX e integração Identity. Registre SHA e resultados na PR. |
+| VEN-F19 / EQ-31 / VEN-D01 | Mesmos componentes e estado visual da Visão geral em A4 paisagem. Comparação de capturas com PDFs de dados sintéticos. |
+| A2 / VEN-D12 | Tela e PDF coincidem em centavos. A impressão é recusada quando mudam totais ou dados diários. A suíte analítica existente continua confrontando o SQL. |
+| A5 / GG-04 | Auth/Identity/PostgREST reais com perfis globais e unitários, unidade indevida, ausência de grant, perfil inativo e logout. Cobertura de revogação durante a preparação, concessão setorial, expiração simulada e corrida de URL na suíte aplicável. |
+| A7 / VEN-D08 | Texto selecionável, SVG vetorial, ordem, conteúdo selecionado e contexto na folha. As suítes de Excel conferem ambos os downloads. |
+| A8 | Checks de código, documentação e banco no SHA registrado na PR. Chromium/Poppler e Firefox/WebDriver BiDi usam fixtures sintéticas. |
 
-A prova [Chromium/Poppler](../../../tests/integration/sales-print-browser.mjs) usa dados exclusivamente sintéticos, extrai o texto dos PDFs e verifica margens, rótulos, paginação, todas as 2.400 células e impressão sucessiva. A CI publica os resultados sintéticos pelo job `action-plans-integration`. A prova [Auth/Identity/PostgREST](../../../tests/integration/sales-print-identity.mjs) é chamada pelo job `identity-integration`. O smoke em navegador contra o DEV com Identity usa as fixtures transitórias desse ensaio.
-
-No notebook, com o Vite e o Compose já ativos:
+Com o Vite e o Compose do notebook ativos:
 
 ```sh
-VEN05B_LOCAL_WEB=gaucha-gestao-local VEN05B_ARTIFACT_DIR=tmp/ven05b node tests/integration/sales-print-browser.mjs
+VEN05B_LOCAL_WEB=gaucha-gestao-local VEN05B_ARTIFACT_DIR=tmp/ven05b-refinamento node tests/integration/sales-print-browser.mjs
 VEN05B_IDENTITY_ONLY=true node tests/integration/gg05b-identity.mjs gaucha-gestao-local
 ```
 
-A validação automatizada de impressão usa Chromium do Playwright e Poppler. Compatibilidade com outros navegadores, diálogo nativo interativo e impressão física aguardam evidência. A homologação do mantenedor deve conferir o relatório no localhost, incluindo cancelar, salvar e comparar o PDF com o recorte aplicado. Revisão independente adicional só pode ser registrada quando ocorrer.
+Para a [prova Firefox](../../../tests/integration/sales-print-firefox.mjs), abra o Firefox com perfil temporário e `--headless --no-remote --remote-debugging-port 9234`. Execute o script com as mesmas variáveis `VEN05B_LOCAL_WEB` e `VEN05B_ARTIFACT_DIR`. Use também `VEN05B_FIREFOX_DENSE=true` no caso de 100 unidades e 24 competências. O WebDriver BiDi gera PDF pelo motor real do Firefox. A operação manual do diálogo nativo e a impressão física têm aceites próprios. As evidências e versões verificadas estão na PR. [Referência WebDriver BiDi](https://developer.mozilla.org/en-US/docs/Web/WebDriver/Reference/BiDi/Modules/browsingContext/print)
 
 ## Reversão
 
-No notebook, voltar à branch anterior por `git switch` após conferir o estado do checkout. Se a mudança já estiver integrada, reverter os commits VEN-05B em PR própria. O banco e o catálogo de autorização dispensam reversão, pois a alteração reside na apresentação web e nos testes.
+Para voltar ao código anterior no notebook, confira a árvore local e troque para a branch desejada. Após eventual integração, a reversão pode ser feita em PR de código. O banco e o catálogo de autorização dispensam reversão. A PR continua em rascunho até nova homologação e aceite explícito. PROD NO-GO.
