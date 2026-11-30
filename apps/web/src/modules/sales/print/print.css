@@ -138,7 +138,8 @@
   .sales-dashboard :is(.sales-section-heading, figcaption, summary) { break-after: avoid; }
   .sales-dashboard .sales-chart-scroll:has(+ .sales-chart-note) { break-after: avoid; }
   .sales-dashboard .sales-legend { display: block; }
-  .sales-dashboard .sales-legend button { margin: .1rem; }
+  .sales-dashboard .sales-legend button { min-height: 0; margin: .1rem; }
+  .sales-paper-composition .sales-figure { box-decoration-break: clone; }
 
   .sales-dashboard table {
     table-layout: fixed;
@@ -180,7 +181,10 @@
   .sales-dashboard .sales-monthly-summary .sales-table-money-long { font-size: .65rem; }
   .sales-dashboard .sales-monthly-summary tfoot .sales-table-money-long { font-size: .6rem; }
   .sales-dashboard .sales-figure:has(.sales-monthly-summary .sales-table-money-long) { padding-inline: .65rem; }
-  .sales-dashboard .sales-monthly-summary:has(.sales-table-money-long) :is(th, td) { padding-inline: .15rem; }
+  .sales-dashboard .sales-monthly-summary:has(.sales-table-money-long) :is(th, td) {
+    padding-inline: .15rem;
+    font-family: Arial, var(--font-sans);
+  }
   .sales-dashboard :is(.sales-heatmap-full, .sales-heatmap-paper) th:first-child { width: 24%; }
   .sales-dashboard .sales-heatmap-full thead tr:has(th:last-child:nth-child(-n+3)) th:first-child { width: 36%; }
   .sales-dashboard :is(.sales-heatmap-full, .sales-heatmap-paper) :is(th, td) { padding-block: .25rem; }
@@ -188,9 +192,10 @@
     min-width: 0;
     min-height: 0;
     padding: .25rem .35rem;
-    white-space: normal;
-    overflow-wrap: anywhere;
+    font-size: .75rem;
+    white-space: nowrap;
   }
+  .sales-dashboard .sales-heat-cell small { white-space: normal; }
   .sales-dashboard :is(th, td) button:not(.sales-heat-cell) {
     padding: 0;
     min-height: 0;
