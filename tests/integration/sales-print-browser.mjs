@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { createServer } from "vite";
 import { A, B } from "../fixtures/sales-dashboard.ts";
-import { globalPrintFixture, scopedPrintFixture } from "../fixtures/sales-print.ts";
+import { emptyPrintFixture, globalPrintFixture, scopedPrintFixture } from "../fixtures/sales-print.ts";
+import { salesPrintScreen, validateSalesPdf } from "./sales-print-pdf.mjs";
 
 const backend = "http://127.0.0.1:65439";
 const local = process.env.VEN05B_LOCAL_WEB === "gaucha-gestao-local";
@@ -87,25 +87,6 @@ async function open(params, report, initialGrants, viewport = { width: 1440, hei
   };
 }
 
-const pdfText = path => execFileSync("pdftotext", ["-layout", path, "-"], { encoding: "utf8" });
-function validatePdf(path, required, { maximumPages = 10, minimumPages = 1, report = true } = {}) {
-  const info = execFileSync("pdfinfo", [path], { encoding: "utf8" });
-  assert.match(info, /Page size:\s+84[01](?:\.\d+)? x 59[45](?:\.\d+)? pts/);
-  const pages = pdfText(path).split("\f").slice(0, -1);
-  assert.ok(pages.length >= minimumPages && pages.length <= maximumPages, `Páginas inesperadas: ${pages.length}`);
-  pages.forEach((page, i) => assert.ok(page.trim().length >= 25, `Página vazia ${i + 1}`));
-  const text = cleanText(pages.join(" "));
-  for (const value of required) assert.ok(text.toLocaleLowerCase("pt-BR").includes(value.toLocaleLowerCase("pt-BR")), `Texto obrigatório no PDF: ${value}`);
-  assert.doesNotMatch(text, /Aplicar filtros|Ir para lançamentos|Redefinir|Comparar tudo|Usuários|Pessoa sintética proibida|justificativa privada|00000000-0000|localhost|127\.0\.0\.1|Dashboard gerencial de Vendas|Mapa de intensidade · bloco|Preparando impressão/);
-  if (report) assert.doesNotMatch(text, /Use Imprimir \/ PDF/);
-  const boxes = execFileSync("pdftotext", ["-bbox", path, "-"], { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 });
-  for (const match of boxes.matchAll(/<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)"/g)) {
-    const [left, top, right, bottom] = match.slice(1).map(Number);
-    assert.ok(left >= 33 && right <= 813 && top >= 27 && bottom <= 570, `Texto fora das margens: ${match[0]}`);
-  }
-  return { pages, text };
-}
-
 const marker = ".sales-print-root[data-active]";
 const selectedFigures = ".sales-dashboard figure";
 const dailyTable = ".sales-daily-content details";
@@ -120,6 +101,9 @@ async function structure(page) {
 
 async function prepare(fixture, calls) {
   const { page, print } = fixture;
+  fixture.screen = await page.evaluate(salesPrintScreen);
+  const flow = await page.locator(".sales-paper-block").evaluateAll(blocks => blocks.map(block => getComputedStyle(block).display));
+  assert.deepEqual(flow, Array(7).fill("contents"), "Os blocos mantêm o fluxo normal da tela");
   const original = await structure(page);
   await print.click();
   await page.waitForFunction(n => window.printCalls === n, calls);
@@ -154,6 +138,7 @@ async function closed(fixture) {
   await fixture.page.locator(marker).waitFor({ state: "detached" });
   assert.equal(await fixture.print.isEnabled(), true);
   assert.equal(await fixture.page.locator(".sales-dashboard").isVisible(), true);
+  assert.deepEqual(await fixture.page.evaluate(salesPrintScreen), fixture.screen, "Tela preservada após fechar a impressão");
 }
 
 async function buttonLayout(page) {
@@ -169,12 +154,8 @@ async function capture(page, name, fullPage = false) {
   await page.screenshot({ path: join(directory, `${name}.png`), fullPage });
 }
 
-function ordered(text, titles) {
-  let index = -1;
-  for (const title of titles) {
-    index = text.indexOf(title, index + 1);
-    assert.ok(index >= 0, `Ordem da Visão geral: ${title}`);
-  }
+async function validate(fixture, name, required, options) {
+  return validateSalesPdf(await fixture.pdf(name), { screen: fixture.screen, required, maximumPages: 10, ...options });
 }
 
 let phase = "inicialização";
@@ -205,7 +186,7 @@ try {
     && Math.abs(rect.y - alignment[0].y) <= 1 && Math.abs(rect.height - alignment[0].height) <= 1));
   await page.locator(".sales-dashboard-filters").getByText("Stone + PIX", { exact: true }).click();
   await capture(page, "filtros-aplicados-e-rascunho");
-  const direct = validatePdf(await scope.pdf("impressao-direta"), ["Use Imprimir / PDF"], { report: false, maximumPages: 1 });
+  const direct = validateSalesPdf(await scope.pdf("impressao-direta"));
   assert.doesNotMatch(direct.text, /0,11|Unidade sintética/);
 
   let held = scope.hold();
@@ -229,7 +210,7 @@ try {
   await prepare(scope, 1);
   assert.deepEqual(scope.requests.at(-1), { p_from: "2026-09-01", p_to: "2026-09-01", p_units: [A], p_scope: "stone", p_daily_month: "2026-09-01" });
   assert.equal(await page.locator(dailyTable).getAttribute("open"), null);
-  const unitPdf = validatePdf(await scope.pdf("visao-geral-stone-recolhida"), [
+  const unitPdf = await validate(scope, "visao-geral-stone-recolhida", [
     "Dashboard gerencial", "Foco ativo", "Foco no dia 1", "Competência do gráfico",
     "R$ 0,01", "R$ 0,10", "R$ 0,11", "R$ 0,00", "Status histórico indisponível", "Composição Stone × PIX",
   ]);
@@ -239,7 +220,7 @@ try {
   await page.evaluate(() => { dispatchEvent(new Event("beforeprint")); dispatchEvent(new Event("afterprint")); });
   await closed(scope);
   await prepare(scope, 3);
-  validatePdf(await scope.pdf("stone-repetido"), ["R$ 0,11"]);
+  await validate(scope, "stone-repetido", ["R$ 0,11"]);
   await closed(scope);
 
   phase = "negações, rede, mudanças financeiras e de autorização";
@@ -313,7 +294,7 @@ try {
   await prepare(scope, 4);
   assert.equal(scope.requests.at(-1).p_scope, "combined");
   assert.notEqual(await page.locator(dailyTable).getAttribute("open"), null);
-  validatePdf(await scope.pdf("visao-geral-combinado-aberta"), ["Stone + PIX", "R$ 0,40", "R$ 0,29", "Acumulado sem ajustes", "01/07/2026"]);
+  await validate(scope, "visao-geral-combinado-aberta", ["Stone + PIX", "R$ 0,40", "R$ 0,29", "Acumulado sem ajustes", "01/07/2026"]);
   await closed(scope);
   await scope.context.close();
 
@@ -331,16 +312,24 @@ try {
   assert.equal(sample.requests.at(-1).p_daily_month, "2026-09-01");
   assert.equal(await sample.page.locator(`svg .sales-chart-mark rect[data-unit="${B}"]`).count(), 0);
   assert.deepEqual(await sample.page.locator(".sales-dashboard table:visible").count(), 3, "Heatmap, resumo e reconciliação existentes");
-  const familiar = validatePdf(await sample.pdf("visao-geral-series-e-detalhes"), [
+  const familiar = await validate(sample, "visao-geral-series-e-detalhes", [
     "08/2026", "Fechado confirmado", "Parcial até dia 2", "-0,090744%", "05/2026", "R$ 825.752,25",
     "Unidade Sintética 2", "oculta", "Precisão dos percentuais", "Indicadores complementares",
-  ], { maximumPages: 15 });
-  ordered(familiar.text, ["Dashboard gerencial", "Panorama Gaúcha", "Desempenho das unidades", "Evolução mensal", "Ranking de unidades",
-    "Composição mensal por unidade", "Comparativo por unidade", "Heatmap", "Resumo mensal", "Ritmo de vendas",
-    "Acumulado diário e projeção", "Indicadores complementares", "Composição Stone × PIX", "Contexto da base e reconciliação"]);
+  ], { common: true, capture: !!process.env.VEN05B_ARTIFACT_DIR });
   assert.doesNotMatch(familiar.text, /Base mensal e comparação|Acumulado sem ajustes|Visão executiva/i);
   await closed(sample);
+  await sample.page.locator(`${dailyTable} > summary`).click();
+  await prepare(sample, 2);
+  await validate(sample, "visao-geral-diaria-aberta", ["Acumulado sem ajustes"], { capture: !!process.env.VEN05B_ARTIFACT_DIR });
+  await closed(sample);
   await sample.context.close();
+
+  phase = "ranking em várias folhas com espaço disponível na última";
+  const ranking = await open("from=2026-07&to=2026-09&scope=combined", () => globalPrintFixture(false, 25), [grant()]);
+  await prepare(ranking, 1);
+  await validate(ranking, "visao-geral-ranking-extenso", [], { extended: true, maximumPages: 20, capture: !!process.env.VEN05B_ARTIFACT_DIR });
+  await closed(ranking);
+  await ranking.context.close();
 
   phase = "100 × 24, adaptação de largura da mesma matriz e conteúdo além da rolagem";
   const data = globalPrintFixture(true);
@@ -352,28 +341,18 @@ try {
   assert.equal(await rows.count(), 600);
   assert.equal(await dense.page.locator(".sales-ranking li:visible").count(), 100);
   assert.equal(await dense.page.locator(".sales-heatmap-full").isVisible(), false);
-  const large = validatePdf(await dense.pdf("visao-geral-densa"), [
+  const large = await validate(dense, "visao-geral-densa", [
     "1. U100", "100. U001", "Heatmap", dashboardMoney(data.summary.total),
-  ], { maximumPages: 85, minimumPages: 16 });
+  ], { dense: true, maximumPages: 85, minimumPages: 16, capture: !!process.env.VEN05B_ARTIFACT_DIR });
   const matrixText = cleanText(large.pages.filter(p => /Unidade.*\d\d\/202[56]/i.test(p)).join(" "));
   assert.equal(data.unit_months.length, 2400);
   for (const cell of data.unit_months) assert.ok(matrixText.includes(dashboardMoney(cell.total)), "Cada uma das 2.400 células da tela é extraível");
   await closed(dense);
   await dense.context.close();
   phase = "sem movimento";
-  const none = await open("from=2026-09&to=2026-09", () => {
-    const data = scopedPrintFixture(false);
-    data.months = []; data.unit_months = []; data.ranking = [];
-    data.metadata.missing_months = ["2026-09-01"];
-    data.summary = { ...data.summary, total: "0.00", stone: "0.00", pix: "0.00", daily_total: "0.00", adjustment_total: "0.00",
-      monthly_average: null, latest: null, leader: null, top_two_share_pct: null };
-    data.payment_mix = { stone: "0.00", pix: "0.00", stone_share_pct: null, pix_share_pct: null };
-    data.daily = { competency: null, reference_month: null, cutoff_day: null, points: [], totals: [] };
-    data.insights.pace = null;
-    return data;
-  }, [grant(A)]);
+  const none = await open("from=2026-09&to=2026-09", emptyPrintFixture, [grant(A)]);
   await prepare(none, 1);
-  validatePdf(await none.pdf("sem-movimento"), ["Sem movimento no período", "R$ 0,00"]);
+  await validate(none, "sem-movimento", ["Sem movimento no período", "R$ 0,00"]);
   await closed(none);
   await none.context.close();
 

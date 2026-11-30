@@ -20,7 +20,7 @@ flowchart LR
   RPC --> CHECK["Revalidar acesso e conferir os dados exibidos"]
   CHECK -->|"Dados ou estado diferentes"| RETRY["Interromper e orientar nova tentativa"]
   CHECK -->|"Leitura coincide com a tela"| CLOSE["Fechar modal e preparar CSS de impressão"]
-  CLOSE --> PRINT["Imprimir a própria Visão geral"]
+  CLOSE --> PRINT["Imprimir a própria Visão geral em blocos paginados"]
   PRINT --> CLEAR["Limpar estado temporário e devolver foco"]
   DIRECT["Ctrl+P fora da emissão"] --> INFO["Instrução de uso"]
 ```
@@ -32,10 +32,21 @@ flowchart LR
 
 ## Apresentação e precisão
 
-- A folha usa os próprios cards, gráficos SVG, ranking, tabelas e estilos Elo da Visão geral, na ordem da tela. A4 paisagem com margens de 12 mm. A folha oculta a navegação, os comunicados externos, os controles de ação e os tooltips flutuantes. O valor selecionado no gráfico diário, as legendas e o conteúdo dentro dos controles analíticos continuam legíveis.
-- As listas de ranking e legendas são impressas ao longo da extensão vertical. O heatmap com mais de quatro competências continua horizontalmente em faixas da mesma tabela, com as competências e nomes de unidades repetidos como cabeçalhos e identificadores das linhas. Tabelas continuam verticalmente com cabeçalhos repetidos. Gráficos se ajustam proporcionalmente à largura do papel.
+- A folha usa os próprios cards, gráficos SVG, ranking, tabelas e estilos Elo da Visão geral, na ordem da tela, em A4 paisagem com margens de 12 mm. A folha oculta navegação, comunicados externos, controles de ação e tooltips flutuantes. O redimensionamento de cards e gráficos ocorre na mídia de impressão e preserva a proporção dos SVGs.
+- Cada bloco começa no início de uma nova folha e usa quantas páginas forem necessárias. O espaço restante na última página de cada bloco fica em branco por decisão gerencial. A contagem varia com o recorte, as seções abertas, a densidade e o motor de impressão. Em recortes sem movimento, os estados de indisponibilidade são os da tela.
+- O ranking e as legendas podem continuar em outras folhas de seus respectivos blocos. Acima de quatro competências, o heatmap é impresso em faixas da mesma matriz, com os identificadores das unidades e os cabeçalhos de competência. As tabelas mantêm as colunas originais e repetem seus cabeçalhos nas continuações. O Resumo mensal e a Reconciliação reservam largura para descrições e valores. Os textos podem quebrar entre palavras, e cada montante é mantido inteiro, inclusive os dois valores na comparação.
 - Uma série oculta continua oculta no gráfico impresso. Os totais e o heatmap preservam o recorte financeiro. Uma seção recolhida imprime o resumo que a identifica. Uma seção aberta imprime seu conteúdo. Rótulos de tooltip não são materializados como novas tabelas ou indicadores. Valores completos já presentes no resumo mensal, heatmap, ranking, reconciliação e seções abertas continuam disponíveis como texto selecionável.
 - Valores, formatos monetários, centavos e reconciliação são os da interface e do contrato VEN-03. O limite autorizado continua sendo 100 unidades, 24 competências e 2.400 células na consulta. As fórmulas, a granularidade de Stone/PIX e os ajustes mensais continuam definidos no motor analítico.
+
+| Bloco | Conteúdo da Visão geral |
+| --- | --- |
+| 1. Dashboard gerencial e Panorama Gaúcha | Título, descrição, contexto aplicado, avisos do recorte, quatro cards principais e Panorama Gaúcha. |
+| 2. Desempenho das unidades | Título e descrição, evolução mensal e ranking de todas as unidades pertinentes. |
+| 3. Composição mensal por unidade | Barras empilhadas, título, descrição, indicadores e legenda com as séries no estado escolhido. |
+| 4. Comparativo por unidade | Título e descrição, heatmap em ordem de competência e Resumo mensal com comparações completas. |
+| 5. Ritmo de vendas | Título e descrição, competência selecionada, foco diário, acumulado, referência e estimativa quando disponíveis. A tabela diária segue o estado aberto ou recolhido da tela. |
+| 6. Indicadores complementares e composição Stone/PIX | Título e descrição, seis cards complementares e composição Stone × PIX com a leitura do recorte. |
+| 7. Contexto da base e reconciliação | Metadados, limitações da base e reconciliação interna. A linha final reúne os totais e a identidade aritmética. |
 
 ## Aceite e validação
 
@@ -44,7 +55,7 @@ flowchart LR
 | VEN-F19 / EQ-31 / VEN-D01 | Mesmos componentes e estado visual da Visão geral em A4 paisagem. Comparação de capturas com PDFs de dados sintéticos. |
 | A2 / VEN-D12 | Tela e PDF coincidem em centavos. A impressão é recusada quando mudam totais ou dados diários. A suíte analítica existente continua confrontando o SQL. |
 | A5 / GG-04 | Auth/Identity/PostgREST reais com perfis globais e unitários, unidade indevida, ausência de grant, perfil inativo e logout. Cobertura de revogação durante a preparação, concessão setorial, expiração simulada e corrida de URL na suíte aplicável. |
-| A7 / VEN-D08 | Texto selecionável, SVG vetorial, ordem, conteúdo selecionado e contexto na folha. As suítes de Excel conferem ambos os downloads. |
+| A7 / VEN-D08 | Texto selecionável, SVG vetorial e separação dos blocos verificada página por página. Comparação das células exibidas com as extraídas na coluna correspondente do PDF, incluindo referência, dois valores comparados, status, último dia e identidade aritmética. As suítes de Excel conferem ambos os downloads. |
 | A8 | Checks de código, documentação e banco no SHA registrado na PR. Chromium/Poppler e Firefox/WebDriver BiDi usam fixtures sintéticas. |
 
 Com o Vite e o Compose do notebook ativos:
@@ -54,7 +65,9 @@ VEN05B_LOCAL_WEB=gaucha-gestao-local VEN05B_ARTIFACT_DIR=tmp/ven05b-refinamento 
 VEN05B_IDENTITY_ONLY=true node tests/integration/gg05b-identity.mjs gaucha-gestao-local
 ```
 
-Para a [prova Firefox](../../../tests/integration/sales-print-firefox.mjs), abra o Firefox com perfil temporário e `--headless --no-remote --remote-debugging-port 9234`. Execute o script com as mesmas variáveis `VEN05B_LOCAL_WEB` e `VEN05B_ARTIFACT_DIR`. Use também `VEN05B_FIREFOX_DENSE=true` no caso de 100 unidades e 24 competências. O WebDriver BiDi gera PDF pelo motor real do Firefox. A operação manual do diálogo nativo e a impressão física têm aceites próprios. As evidências e versões verificadas estão na PR. [Referência WebDriver BiDi](https://developer.mozilla.org/en-US/docs/Web/WebDriver/Reference/BiDi/Modules/browsingContext/print)
+Para a [prova Firefox](../../../tests/integration/sales-print-firefox.mjs), abra o Firefox com perfil temporário e `--headless --no-remote --remote-debugging-port 9234`. Execute o script com as mesmas variáveis `VEN05B_LOCAL_WEB` e `VEN05B_ARTIFACT_DIR`. As suítes cobrem recortes Stone e Stone + PIX, ranking que continua, 100 unidades × 24 competências, série oculta, tabela diária aberta e recolhida, ausência de movimento e Ctrl+P fora da emissão. O job `action-plans-integration` publica PDFs e páginas renderizadas. A PR registra a versão de cada navegador, a contagem de folhas e os artefatos do SHA em revisão.
+
+O WebDriver BiDi usa o motor real do Firefox. O diálogo nativo pode alterar escala, margens, cores, cabeçalhos e rodapés e, com isso, mudar as continuações. A revisão manual do diálogo e a impressão física têm aceites próprios. [Referência WebDriver BiDi](https://developer.mozilla.org/en-US/docs/Web/WebDriver/Reference/BiDi/Modules/browsingContext/print)
 
 ## Reversão
 

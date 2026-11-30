@@ -238,6 +238,19 @@ describe("VEN-04B — fidelidade visual e interação acessível", () => {
     expect(screen.getByRole("button", { name: "Imprimir / PDF" }).closest(".sales-dashboard-filters")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Imprimir / PDF" }).getAttribute("type")).toBe("button");
   });
+  it("agrupa as figuras existentes nos sete blocos da Visão geral", async () => {
+    const { container } = mount(); await ready();
+    const blocks = Array.from(container.querySelectorAll(".sales-dashboard > .sales-paper-block"));
+    expect(blocks.map(block => Array.from(block.querySelectorAll("h1, h2"), title => title.textContent))).toEqual([
+      ["Dashboard gerencial", "Panorama Gaúcha"],
+      ["Desempenho das unidades", "Evolução mensal", "Ranking de unidades"],
+      ["Composição mensal por unidade"],
+      ["Comparativo por unidade", "Heatmap · unidade × competência", "Resumo mensal"],
+      ["Ritmo de vendas", "Acumulado diário e projeção"],
+      ["Indicadores complementares", "Composição Stone × PIX"],
+      ["Contexto da base e reconciliação"],
+    ]);
+  });
   it("gradiente também interrompe em lacunas; tooltip apresenta valor exato por teclado e Escape", async () => {
     const d = dashboardFixture(); d.filters.from = "2026-07-01"; d.metadata.missing_months = ["2026-08-01"];
     d.months.unshift({ ...d.months[0], competency: "2026-07-01", total: "9007199254740993.01", partial: false });

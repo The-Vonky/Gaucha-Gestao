@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { chromium } from "playwright";
+import { salesPrintScreen, validateSalesPdf } from "./sales-print-pdf.mjs";
 
 export async function verifySalesPrintIdentity({ sql, rest, responseOf, identity, login, register, units, adminSecret, local, origin, email }) {
   const reader = "ven05b";
@@ -39,6 +43,7 @@ export async function verifySalesPrintIdentity({ sql, rest, responseOf, identity
   changeGrant("sales_viewer", "unit");
   if (local) {
     const browser = await chromium.launch();
+    const output = await mkdtemp(join(tmpdir(), "ven05b-identity-"));
     try {
       const page = await browser.newPage();
       await page.addInitScript(() => { window.print = () => { window.salesPrintCalled = true; }; });
@@ -46,15 +51,28 @@ export async function verifySalesPrintIdentity({ sql, rest, responseOf, identity
       await page.getByLabel("E-mail", { exact: true }).fill(email(reader));
       await page.getByLabel("Senha", { exact: true }).fill(secret);
       await page.getByRole("button", { name: "Entrar", exact: true }).click();
-      await page.getByRole("button", { name: "Imprimir / PDF", exact: true }).click();
+      const print = page.getByRole("button", { name: "Imprimir / PDF", exact: true });
+      await page.waitForFunction(() => Array.from(document.querySelectorAll(".sales-filter-toolbar button"))
+        .some(button => button.textContent === "Imprimir / PDF" && !button.disabled));
+      const screen = await page.evaluate(salesPrintScreen);
+      await print.click();
       await page.waitForFunction(() => window.salesPrintCalled === true);
       assert.equal(await page.locator(".sales-print-root[data-active]").count(), 1);
       const text = await page.locator(".sales-dashboard").textContent();
       assert.ok(text.includes("Sem movimento no período") && text.includes("Fixture GG05B A") && !text.includes("Fixture GG05B B"));
-      await page.pdf({ preferCSSPageSize: true, printBackground: true });
+      const path = join(output, "identity-unitaria-sem-movimento.pdf");
+      await page.pdf({ path, preferCSSPageSize: true, printBackground: true });
+      const printed = validateSalesPdf(path, { screen, required: ["Sem movimento no período", "Fixture GG05B A"] });
+      assert.doesNotMatch(printed.text, /Fixture GG05B B/i);
       await page.locator(".sales-print-root[data-active]").waitFor({ state: "detached" });
+      changeGrant(null);
+      await print.click();
+      await page.getByText("O acesso ao recorte mudou. Atualize o Dashboard e tente novamente.").waitFor();
+      assert.equal(await page.locator(".sales-print-root[data-active]").count(), 0);
+      changeGrant("sales_viewer", "unit");
     } finally {
       await browser.close();
+      await rm(output, { recursive: true, force: true });
     }
   }
 

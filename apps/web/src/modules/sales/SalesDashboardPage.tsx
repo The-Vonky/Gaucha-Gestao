@@ -11,6 +11,7 @@ import { SalesPrintAction } from "./print/SalesPrintAction";
 import type { SalesDashboard } from "./types";
 import "./sales.css";
 import "./dashboard.css";
+import "./print/print.css";
 
 export function SalesDashboardPage() {
   const auth = useAuth(), location = useLocation(), navigate = useNavigate();
@@ -80,53 +81,69 @@ export function SalesDashboardPage() {
   const leader = data?.units.find(u => u.id === summary?.leader?.unit_id);
   const focused = !!selection.unit || selection.from !== selection.baseFrom || selection.to !== selection.baseTo || !!selection.day;
   return <section className="sales-dashboard">
-    <PageTitle title="Dashboard gerencial" description="Evolução, participação e ritmo das vendas no recorte autorizado."><SalesNavigation /></PageTitle>
-    <DashboardFiltersForm key={formKey} selection={selection} data={data} onApply={update}>
-      <div className="sales-filter-toolbar">
-        <SalesPrintAction filters={{ ...filters, daily_month: filters.daily_month ?? dailyCurrent?.data?.daily.competency ?? undefined }}
-          snapshot={data} dailySnapshot={dailyCurrent?.data} blocked={!!error} revision={dailyKey} onPaperChange={setPaper} />
-        <div className="actions"><button type="submit" className="primary">Aplicar filtros</button><button type="button" onClick={refresh}>Atualizar</button>
-        <button type="button" onClick={() => { update(defaultSelection()); setRevision(v => v + 1); setFormRevision(v => v + 1); }}>Redefinir</button>
-        <button type="button" disabled={!focused && !(location.state as { salesFocus?: boolean } | null)?.salesFocus} onClick={() => {
-          if ((location.state as { salesFocus?: boolean } | null)?.salesFocus) void navigate(-1);
-          else update({ ...selection, unit: "", from: selection.baseFrom, to: selection.baseTo, daily: "", day: "" });
-        }}>Voltar</button>
-        <button type="button" onClick={() => update({ ...selection, unit: "", from: selection.baseFrom, to: selection.baseTo, daily: "", day: "" })}>Comparar tudo</button>
+    <div className="sales-paper-block sales-paper-overview">
+      <PageTitle title="Dashboard gerencial" description="Evolução, participação e ritmo das vendas no recorte autorizado."><SalesNavigation /></PageTitle>
+      <DashboardFiltersForm key={formKey} selection={selection} data={data} onApply={update}>
+        <div className="sales-filter-toolbar">
+          <SalesPrintAction filters={{ ...filters, daily_month: filters.daily_month ?? dailyCurrent?.data?.daily.competency ?? undefined }}
+            snapshot={data} dailySnapshot={dailyCurrent?.data} blocked={!!error} revision={dailyKey} onPaperChange={setPaper} />
+          <div className="actions"><button type="submit" className="primary">Aplicar filtros</button><button type="button" onClick={refresh}>Atualizar</button>
+          <button type="button" onClick={() => { update(defaultSelection()); setRevision(v => v + 1); setFormRevision(v => v + 1); }}>Redefinir</button>
+          <button type="button" disabled={!focused && !(location.state as { salesFocus?: boolean } | null)?.salesFocus} onClick={() => {
+            if ((location.state as { salesFocus?: boolean } | null)?.salesFocus) void navigate(-1);
+            else update({ ...selection, unit: "", from: selection.baseFrom, to: selection.baseTo, daily: "", day: "" });
+          }}>Voltar</button>
+          <button type="button" onClick={() => update({ ...selection, unit: "", from: selection.baseFrom, to: selection.baseTo, daily: "", day: "" })}>Comparar tudo</button>
+          </div>
         </div>
+      </DashboardFiltersForm>
+      {error ? <Notice error>{error}<div className="actions"><button onClick={refresh}>Tentar novamente</button></div></Notice> : !data ? <LoadingState label="Carregando dashboard…" /> : <>
+        <div className="sales-applied" role="status"><strong>{focused ? "Foco ativo" : "Comparação gerencial"}</strong><span>{competency(data.filters.from)} a {competency(data.filters.to)} · {data.filters.scope === "stone" ? "Stone" : "Stone + PIX"} · {data.units.length} unidades autorizadas neste recorte · leitura às {current?.at} (São Paulo)</span></div>
+        {!data.months.length && <EmptyState title="Sem movimento no período">A consulta não retornou competências disponíveis. Altere o período ou o recorte autorizado.</EmptyState>}
+        {data.months.some(m => m.status_basis === "historical_unavailable") && <Notice>Status histórico indisponível para este acesso. Os totais autorizados continuam disponíveis; comparação, média diária e projeção podem não ter base válida.</Notice>}
+        {data.months.some(m => m.partial === true) && <Notice tone="warning">Há competência parcial. Comparações usam o corte diário informado pela API; projeções são estimativas lineares.</Notice>}
+        <div className="sales-kpis" role="group" aria-label="Indicadores executivos">
+          <Metric label="Total financeiro do período" value={<KpiMoney value={summary!.total} />} hint="Movimento diário + ajuste mensal · escopo selecionado" />
+          <div className="sales-kpi-action"><Metric label="Competência mais recente" value={<KpiMoney value={latest?.total} />} hint={<>{competency(latest?.competency)} · <CompactPercent value={latest?.comparison.available ? latest.comparison.variation_pct : null} /><br />{latest ? monthStatus(latest) : "Indisponível"}</>} />{latest && <button onClick={() => focus(undefined, latest.competency)}>Focar mais recente</button>}</div>
+          <div className="sales-kpi-action"><Metric label={summary!.best_closed?.is_closed === true ? "Melhor competência fechada confirmada" : "Melhor competência completa (VEN-03)"} value={<KpiMoney value={summary!.best_closed?.total} />} hint={summary!.best_closed ? `${competency(summary!.best_closed.competency)} · ${monthStatus(summary!.best_closed)}` : "Sem competência completa confirmada"} />{summary!.best_closed && <button onClick={() => focus(undefined, summary!.best_closed!.competency)}>Focar melhor completa</button>}</div>
+          <div className="sales-kpi-action"><Metric label="Unidade líder no período" value={<span className="sales-leader-name" title={leader ? `${leader.code} · ${leader.name}` : "Indisponível"}>{leader ? `${leader.code} · ${leader.name}` : "Indisponível"}</span>} hint={<>{money(summary!.leader?.total)} · <CompactPercent value={summary!.leader?.share_pct} /> de participação</>} />{leader && <button onClick={() => focus(leader.id)}>Focar líder</button>}</div>
+        </div>
+        <Insights data={data} />
+      </>}
+    </div>
+    {data && !error && <>
+      <div className="sales-paper-block sales-paper-performance">
+        <SectionHeading title="Desempenho das unidades" description="Evolução dos recebimentos e contribuição de cada unidade no recorte autorizado." />
+        <div className="sales-analysis-grid"><MonthlyEvolution data={data} onFocus={focus} /><Ranking data={data} onFocus={focus} /></div>
       </div>
-    </DashboardFiltersForm>
-    {error ? <Notice error>{error}<div className="actions"><button onClick={refresh}>Tentar novamente</button></div></Notice> : !data ? <LoadingState label="Carregando dashboard…" /> : <>
-      <div className="sales-applied" role="status"><strong>{focused ? "Foco ativo" : "Comparação gerencial"}</strong><span>{competency(data.filters.from)} a {competency(data.filters.to)} · {data.filters.scope === "stone" ? "Stone" : "Stone + PIX"} · {data.units.length} unidades autorizadas neste recorte · leitura às {current?.at} (São Paulo)</span></div>
-      {!data.months.length && <EmptyState title="Sem movimento no período">A consulta não retornou competências disponíveis. Altere o período ou o recorte autorizado.</EmptyState>}
-      {data.months.some(m => m.status_basis === "historical_unavailable") && <Notice>Status histórico indisponível para este acesso. Os totais autorizados continuam disponíveis; comparação, média diária e projeção podem não ter base válida.</Notice>}
-      {data.months.some(m => m.partial === true) && <Notice tone="warning">Há competência parcial. Comparações usam o corte diário informado pela API; projeções são estimativas lineares.</Notice>}
-      <div className="sales-kpis" role="group" aria-label="Indicadores executivos">
-        <Metric label="Total financeiro do período" value={<KpiMoney value={summary!.total} />} hint="Movimento diário + ajuste mensal · escopo selecionado" />
-        <div className="sales-kpi-action"><Metric label="Competência mais recente" value={<KpiMoney value={latest?.total} />} hint={<>{competency(latest?.competency)} · <CompactPercent value={latest?.comparison.available ? latest.comparison.variation_pct : null} /><br />{latest ? monthStatus(latest) : "Indisponível"}</>} />{latest && <button onClick={() => focus(undefined, latest.competency)}>Focar mais recente</button>}</div>
-        <div className="sales-kpi-action"><Metric label={summary!.best_closed?.is_closed === true ? "Melhor competência fechada confirmada" : "Melhor competência completa (VEN-03)"} value={<KpiMoney value={summary!.best_closed?.total} />} hint={summary!.best_closed ? `${competency(summary!.best_closed.competency)} · ${monthStatus(summary!.best_closed)}` : "Sem competência completa confirmada"} />{summary!.best_closed && <button onClick={() => focus(undefined, summary!.best_closed!.competency)}>Focar melhor completa</button>}</div>
-        <div className="sales-kpi-action"><Metric label="Unidade líder no período" value={<span className="sales-leader-name" title={leader ? `${leader.code} · ${leader.name}` : "Indisponível"}>{leader ? `${leader.code} · ${leader.name}` : "Indisponível"}</span>} hint={<>{money(summary!.leader?.total)} · <CompactPercent value={summary!.leader?.share_pct} /> de participação</>} />{leader && <button onClick={() => focus(leader.id)}>Focar líder</button>}</div>
+      <div className="sales-paper-block sales-paper-composition">
+        <Stacked key={access} data={data} onFocus={focus} />
       </div>
-      <Insights data={data} />
-      <SectionHeading title="Desempenho das unidades" description="Evolução dos recebimentos e contribuição de cada unidade no recorte autorizado." />
-      <div className="sales-analysis-grid"><MonthlyEvolution data={data} onFocus={focus} /><Ranking data={data} onFocus={focus} /></div>
-      <Stacked key={access} data={data} onFocus={focus} />
-      <SectionHeading title="Comparativo por unidade" description="Mapa de intensidade e resumo mensal com valores exatos." />
-      <Heatmap data={data} onFocus={focus} paper={paper} />
-      <MonthlySummary data={data} onFocus={focus} />
-      <SectionHeading title="Ritmo de vendas" description="Observado, referência e projeção explicitamente separados." />
-      <DailyAnalysis data={data} analysis={dailyCurrent?.data} loading={!dailyCurrent} error={dailyCurrent?.error}
-        dailyMonth={selection.daily} day={selection.day} onFocus={focus} onDailyMonthChange={changeDailyMonth} onRetry={() => setDailyRevision(v => v + 1)} />
-      <SectionHeading title="Indicadores complementares" description="Detalhes do período, comparações e estimativas da API." />
-      <div className="sales-kpis sales-secondary-kpis" role="group" aria-label="Indicadores complementares">
-        <Metric label="Variação da competência recente" value={<CompactPercent value={latest?.comparison.available ? latest.comparison.variation_pct : null} />} hint={<>{comparisonLabel(latest ?? null)}{latest?.comparison.available && <><br />{money(latest.comparison.current_amount)} × {money(latest.comparison.reference_amount)}</>}</>} />
-        <Metric label="Média diária do período" value={money(summary!.daily_average)} hint="Dias considerados de cada competência; indisponível se status indeterminado" />
-        <Metric label="Média mensal do período" value={money(summary!.monthly_average)} hint={`${data.months.length} competências disponíveis; lacunas não são zeros`} />
-        <Metric label="Participação da líder" value={summary!.leader ? <CompactPercent value={summary!.leader.share_pct} /> : "Indisponível"} hint="Sobre o total financeiro selecionado" />
-        <Metric label="Concentração das duas maiores" value={summary!.top_two_share_pct === null ? "Indisponível" : <CompactPercent value={summary!.top_two_share_pct} />} hint="Participação no período selecionado" />
-        <Metric label="Projeção da competência diária — estimativa" value={money(dailyMonth?.projection_is_estimate ? dailyMonth.projection : null)} hint={`${competency(dailyCurrent?.data?.daily.competency)} · somente ritmo diário observado`} />
+      <div className="sales-paper-block">
+        <SectionHeading title="Comparativo por unidade" description="Mapa de intensidade e resumo mensal com valores exatos." />
+        <Heatmap data={data} onFocus={focus} paper={paper} />
+        <MonthlySummary data={data} onFocus={focus} />
       </div>
-      <PaymentMix data={data} allUnits={!selection.unit} />
-      <BaseContext data={data} />
+      <div className="sales-paper-block sales-paper-pace">
+        <SectionHeading title="Ritmo de vendas" description="Observado, referência e projeção explicitamente separados." />
+        <DailyAnalysis data={data} analysis={dailyCurrent?.data} loading={!dailyCurrent} error={dailyCurrent?.error}
+          dailyMonth={selection.daily} day={selection.day} onFocus={focus} onDailyMonthChange={changeDailyMonth} onRetry={() => setDailyRevision(v => v + 1)} />
+      </div>
+      <div className="sales-paper-block sales-paper-indicators">
+        <SectionHeading title="Indicadores complementares" description="Detalhes do período, comparações e estimativas da API." />
+        <div className="sales-kpis sales-secondary-kpis" role="group" aria-label="Indicadores complementares">
+          <Metric label="Variação da competência recente" value={<CompactPercent value={latest?.comparison.available ? latest.comparison.variation_pct : null} />} hint={<>{comparisonLabel(latest ?? null)}{latest?.comparison.available && <><br />{money(latest.comparison.current_amount)} × {money(latest.comparison.reference_amount)}</>}</>} />
+          <Metric label="Média diária do período" value={money(summary!.daily_average)} hint="Dias considerados de cada competência; indisponível se status indeterminado" />
+          <Metric label="Média mensal do período" value={money(summary!.monthly_average)} hint={`${data.months.length} competências disponíveis; lacunas não são zeros`} />
+          <Metric label="Participação da líder" value={summary!.leader ? <CompactPercent value={summary!.leader.share_pct} /> : "Indisponível"} hint="Sobre o total financeiro selecionado" />
+          <Metric label="Concentração das duas maiores" value={summary!.top_two_share_pct === null ? "Indisponível" : <CompactPercent value={summary!.top_two_share_pct} />} hint="Participação no período selecionado" />
+          <Metric label="Projeção da competência diária — estimativa" value={money(dailyMonth?.projection_is_estimate ? dailyMonth.projection : null)} hint={`${competency(dailyCurrent?.data?.daily.competency)} · somente ritmo diário observado`} />
+        </div>
+        <PaymentMix data={data} allUnits={!selection.unit} />
+      </div>
+      <div className="sales-paper-block">
+        <BaseContext data={data} />
+      </div>
     </>}
   </section>;
 }
@@ -160,15 +177,19 @@ function DashboardFiltersForm({ selection, data, onApply, children }: {
 function MonthlySummary({ data, onFocus }: { data: SalesDashboard; onFocus: (unit?: string, month?: string) => void }) {
   const combined = data.filters.scope === "combined";
   return <Figure title="Resumo mensal" description="Status segue a API; idade da competência não confirma fechamento. Unidades com total positivo / unidades consideradas. Valores exatos em reais.">
-    <Scroll label="Resumo mensal"><table><thead><tr>{["Competência", "Stone", ...(combined ? ["PIX"] : []), "Total exibido", "Variação", "Média por dia", "Dias de base", "Unidades", "Situação", "Comparação"].map(h => <th key={h} scope="col">{h}</th>)}</tr></thead>
+    <Scroll label="Resumo mensal"><table className="sales-monthly-summary"><thead><tr>{["Competência", "Stone", ...(combined ? ["PIX"] : []), "Total exibido", "Variação", "Média por dia", "Dias de base", "Unidades", "Situação", "Comparação"].map(h => <th key={h} scope="col">{h}</th>)}</tr></thead>
       <tbody>{data.months.map(m => <tr key={m.competency}><th scope="row"><button onClick={() => onFocus(undefined, m.competency)}>{competency(m.competency)}</button></th>
-        <td>{money(m.stone)}</td>{combined && <td>{money(m.pix)}</td>}<td>{money(m.total)}</td><td>{m.comparison.available ? percent(m.comparison.variation_pct) : "Sem comparação"}</td>
-        <td>{money(m.daily_average)}</td><td>{m.partial === null ? "Indisponível" : m.partial ? m.last_day_with_data : m.days_in_month}</td>
+        <td><TableMoney value={m.stone} /></td>{combined && <td><TableMoney value={m.pix} /></td>}<td><TableMoney value={m.total} /></td><td>{m.comparison.available ? percent(m.comparison.variation_pct) : "Sem comparação"}</td>
+        <td><TableMoney value={m.daily_average} /></td><td>{m.partial === null ? "Indisponível" : m.partial ? m.last_day_with_data : m.days_in_month}</td>
         <td>{data.unit_months.filter(c => c.competency === m.competency && !c.total.startsWith("-") && c.total !== "0.00").length} / {data.units.length}</td>
-        <td>{monthStatus(m)}</td><td>{comparisonLabel(m)}{m.comparison.available && <small>{money(m.comparison.current_amount)} × {money(m.comparison.reference_amount)}</small>}</td></tr>)}</tbody>
-      <tfoot><tr><th scope="row">Total do período</th><td>{money(data.summary.stone)}</td>{combined && <td>{money(data.summary.pix)}</td>}<td>{money(data.summary.total)}</td><td colSpan={6}>Consolidado da API</td></tr></tfoot>
+        <td>{monthStatus(m)}</td><td>{comparisonLabel(m)}{m.comparison.available && <small><TableMoney value={m.comparison.current_amount} /> × <TableMoney value={m.comparison.reference_amount} /></small>}</td></tr>)}</tbody>
+      <tfoot><tr><th scope="row">Total do período</th><td><TableMoney value={data.summary.stone} /></td>{combined && <td><TableMoney value={data.summary.pix} /></td>}<td><TableMoney value={data.summary.total} /></td><td colSpan={6}>Consolidado da API</td></tr></tfoot>
     </table></Scroll>
   </Figure>;
+}
+function TableMoney({ value }: { value: string | null }) {
+  const formatted = money(value);
+  return <span className={formatted.length > 21 ? "sales-table-money sales-table-money-long" : "sales-table-money"}>{formatted}</span>;
 }
 function KpiMoney({ value }: { value: string | null | undefined }) {
   const formatted = money(value);
@@ -203,9 +224,9 @@ function BaseContext({ data }: { data: SalesDashboard }) {
       <div><dt>Disponibilidade até o fim consultado</dt><dd>{competency(data.metadata.first_available_month)} a {competency(data.metadata.latest_available_month)}</dd></div>
       <div><dt>Histórico de status</dt><dd>{data.metadata.global_status_visible ? "Snapshot global quando existente; derivação conforme contrato" : "Somente datas autorizadas; status histórico global indisponível"}</dd></div>
       <div><dt>Unidades consideradas</dt><dd>{data.units.length ? data.units.map(u => `${u.code} · ${u.name}${!u.active ? " (inativa)" : ""}`).join("; ") : "Nenhuma unidade neste recorte"}</dd></div></dl>
-    <Scroll label="Reconciliação interna"><table><thead><tr>{["Competência", "Total diário", "Ajuste mensal sem data", "Total mensal", "Diferença aritmética", "Status / cobertura"].map(h => <th key={h} scope="col">{h}</th>)}</tr></thead>
-      <tbody>{data.months.map(m => <tr key={m.competency}><th scope="row">{competency(m.competency)}</th><td>{money(m.daily_total)}</td><td>{money(m.adjustment_total)}</td><td>{money(m.total)}</td><td>{money(m.reconciliation_difference)}</td><td>{monthStatus(m)} · último dia informado {m.last_day_with_data || "indisponível"}</td></tr>)}</tbody>
-      <tfoot><tr><th scope="row">Período selecionado</th><td>{money(s.daily_total)}</td><td>{money(s.adjustment_total)}</td><td>{money(s.total)}</td><td>{money(s.reconciliation_difference)}</td><td>Identidade aritmética dos componentes</td></tr></tfoot>
+    <Scroll label="Reconciliação interna"><table className="sales-reconciliation"><thead><tr>{["Competência", "Total diário", "Ajuste mensal sem data", "Total mensal", "Diferença aritmética", "Status / cobertura"].map(h => <th key={h} scope="col">{h}</th>)}</tr></thead>
+      <tbody>{data.months.map(m => <tr key={m.competency}><th scope="row">{competency(m.competency)}</th><td><TableMoney value={m.daily_total} /></td><td><TableMoney value={m.adjustment_total} /></td><td><TableMoney value={m.total} /></td><td><TableMoney value={m.reconciliation_difference} /></td><td>{monthStatus(m)} · último dia informado {m.last_day_with_data || "indisponível"}</td></tr>)}</tbody>
+      <tfoot><tr><th scope="row">Período selecionado</th><td><TableMoney value={s.daily_total} /></td><td><TableMoney value={s.adjustment_total} /></td><td><TableMoney value={s.total} /></td><td><TableMoney value={s.reconciliation_difference} /></td><td>Identidade aritmética dos componentes</td></tr></tfoot>
     </table></Scroll>
   </Figure>;
 }

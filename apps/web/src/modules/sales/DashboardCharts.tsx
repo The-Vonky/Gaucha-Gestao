@@ -131,10 +131,17 @@ export const Stacked = memo(function Stacked({ data, onFocus }: { data: SalesDas
       const slot = (width - 130) / Math.max(1, bars.length), barWidth = Math.min(86, slot * .62);
       return <><Grid scale={scale} width={width} />
         <line className="sales-axis" x1="92" x2={width - 36} y1={scale.y("0.00")} y2={scale.y("0.00")} />
-        {bars.map((bar, i) => <g key={data.months[i].competency}>{bar.filter(s => !zero(s.c.total)).map(s =>
-          <Mark key={s.u.id} label={`Focar ${s.u.code} · ${s.u.name}, ${competency(s.c.competency)}: ${money(s.c.total)}`} onFocus={() => onFocus(s.u.id, s.c.competency)}>
-            <rect data-unit={s.u.id} x={92 + slot * i + (slot - barWidth) / 2} y={Math.min(scale.y(s.start), scale.y(s.end))} width={barWidth} height={Math.max(1, Math.abs(scale.y(s.end) - scale.y(s.start)))} rx="2" fill={unitColor(s.u.id)} opacity={highlight && data.units.some(u => u.id === highlight) && highlight !== s.u.id ? .3 : 1} />
-          </Mark>)}<text x={92 + slot * (i + .5)} y="288" textAnchor="middle">{competency(data.months[i].competency)}{data.months[i].partial === true ? " * parcial" : ""}</text></g>)}
+        {bars.map((bar, i) => {
+          const month = data.months[i], center = 92 + slot * (i + .5);
+          return <g className="sales-stack-month" key={month.competency}>{bar.filter(s => !zero(s.c.total)).map(s =>
+            <Mark key={s.u.id} label={`Focar ${s.u.code} · ${s.u.name}, ${competency(s.c.competency)}: ${money(s.c.total)}`} onFocus={() => onFocus(s.u.id, s.c.competency)}>
+              <rect data-unit={s.u.id} x={center - barWidth / 2} y={Math.min(scale.y(s.start), scale.y(s.end))} width={barWidth} height={Math.max(1, Math.abs(scale.y(s.end) - scale.y(s.start)))} rx="2" fill={unitColor(s.u.id)} opacity={highlight && data.units.some(u => u.id === highlight) && highlight !== s.u.id ? .3 : 1} />
+            </Mark>)}
+            <text x={center} y="288" textAnchor="middle">{competency(month.competency)}{month.partial === true &&
+              <><tspan className="sales-stack-partial"> * parcial</tspan><tspan className="sales-stack-partial-paper" x={center} dy="12">* parcial</tspan></>}
+            </text>
+          </g>;
+        })}
       </>;
     }}</Chart>
     <div className="sales-legend" role="group" aria-label="Séries das barras empilhadas">{data.units.map(u =>

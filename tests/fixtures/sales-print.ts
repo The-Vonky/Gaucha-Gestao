@@ -38,13 +38,12 @@ export function scopedPrintFixture(combined: boolean) {
   return data;
 }
 
-export function globalPrintFixture(dense = false) {
+export function globalPrintFixture(dense = false, count = dense ? 100 : 5) {
   const data = dashboardFixture(true);
   const dates = dense ? Array.from({ length: 24 }, (_, i) =>
     `${2025 + Math.floor(i / 12)}-${String(i % 12 + 1).padStart(2, "0")}-01`)
     : ["2026-07-01", "2026-09-01"];
   const latest = dates.at(-1)!;
-  const count = dense ? 100 : 5;
   const unitIds = Array.from({ length: count }, (_, i) => i === 0 ? A : i === 1 ? B : `20000000-0000-0000-0000-${String(i + 1).padStart(12, "0")}`);
   data.units = unitIds.map((id, i) => ({
     id, code: `U${String(i + 1).padStart(3, "0")}`,
@@ -52,7 +51,11 @@ export function globalPrintFixture(dense = false) {
     active: i !== 1,
   }));
   const base = dense ? 99_000_000_000_000n : 1_100_000n;
-  const amount = (month: number, unit: number) => base + BigInt((dates.length - month) * 1000 + unit + 1);
+  const amount = (month: number, unit: number) => base + BigInt((dates.length - month) * 1000 + unit + 1) * (dense ? 4n : 1n);
+  const payments = (cents: bigint) => {
+    const pix = dense ? cents / 2n : 0n;
+    return { stone: decimal(cents - pix), pix: decimal(pix) };
+  };
   const sum = (rows: bigint[]) => rows.reduce((total, a) => total + a, 0n);
   const monthlyTotals = dates.map((_, m) => sum(unitIds.map((_, u) => amount(m, u))));
   const period = sum(monthlyTotals);
@@ -71,7 +74,7 @@ export function globalPrintFixture(dense = false) {
     const baseDays = partial ? 2 : days;
     const previous = monthlyTotals[i - 1] ?? cents / 2n;
     return {
-      ...data.summary.latest!, competency: date, total, stone: total, pix: "0.00", daily_total: total,
+      ...data.summary.latest!, competency: date, total, ...payments(cents), daily_total: total,
       adjustment_total: "0.00", partial, is_closed: !partial, days_in_month: days, last_day_with_data: baseDays,
       daily_average: decimal(rounded(cents, BigInt(baseDays))),
       projection: partial ? decimal(rounded(cents * BigInt(days), 2n)) : null, projection_is_estimate: partial,
@@ -87,21 +90,21 @@ export function globalPrintFixture(dense = false) {
   const greatestCell = amount(0, count - 1);
   data.unit_months = dates.flatMap((date, m) => unitIds.map((unit_id, u) => {
     const cents = amount(m, u), total = decimal(cents);
-    return { competency: date, unit_id, stone: total, pix: "0.00", total, daily_total: total, adjustment_total: "0.00",
+    return { competency: date, unit_id, ...payments(cents), total, daily_total: total, adjustment_total: "0.00",
       intensity: decimalRatio(cents, greatestCell) };
   }));
   data.ranking = [...unitIds].reverse().map((unit_id, i) => {
     const cents = sum(dates.map((_, m) => amount(m, count - i - 1)));
     const total = decimal(cents);
-    return { unit_id, position: i + 1, total, stone: total, pix: "0.00", share_pct: decimalRatio(cents * 100n, period) };
+    return { unit_id, position: i + 1, total, ...payments(cents), share_pct: decimalRatio(cents * 100n, period) };
   });
   const total = decimal(period), current = data.months.at(-1)!, previous = data.months.at(-2)!;
   const leadingTotal = sum(dates.flatMap((_, m) => [amount(m, count - 1), amount(m, count - 2)]));
   const allBaseDays = data.months.reduce((days, month) => days + BigInt(month.last_day_with_data), 0n);
-  data.summary = { ...data.summary, total, stone: total, pix: "0.00", daily_total: total, adjustment_total: "0.00",
+  data.summary = { ...data.summary, total, ...payments(period), daily_total: total, adjustment_total: "0.00",
     monthly_average: decimal(rounded(period, BigInt(dates.length))), daily_average: decimal(rounded(period, allBaseDays)),
     latest: current, best_closed: data.months[0], leader: data.ranking[0], top_two_share_pct: decimalRatio(leadingTotal * 100n, period) };
-  data.payment_mix = { stone: total, pix: "0.00", stone_share_pct: "100.000000", pix_share_pct: "0.000000" };
+  data.payment_mix = { ...payments(period), stone_share_pct: dense ? "50.000000" : "100.000000", pix_share_pct: dense ? "50.000000" : "0.000000" };
   data.daily.competency = latest;
   data.daily.reference_month = previous.competency;
   const dailyPoints = (month: typeof current, cents: bigint) =>
@@ -109,9 +112,9 @@ export function globalPrintFixture(dense = false) {
       const day = i + 1;
       const first = cents / 2n;
       const value = day === 1 ? first : day === 2 ? cents - first : 0n;
-      const total = decimal(value), cumulative = decimal(day === 1 ? first : cents);
+      const total = decimal(value), cumulative = day === 1 ? first : cents;
       return { competency: month.competency, sale_date: `${month.competency.slice(0, 7)}-${String(day).padStart(2, "0")}`, day,
-        stone: total, pix: "0.00", total, cumulative, cumulative_stone: cumulative, cumulative_pix: "0.00" };
+        ...payments(value), total, cumulative: decimal(cumulative), cumulative_stone: payments(cumulative).stone, cumulative_pix: payments(cumulative).pix };
     });
   data.daily.totals = [previous, current].flatMap(month => dailyPoints(month, monthlyTotals[dates.indexOf(month.competency)]));
   data.daily.points = [previous, current].flatMap(month => unitIds.flatMap((unit_id, u) =>
@@ -125,5 +128,19 @@ export function globalPrintFixture(dense = false) {
       projection: current.projection, comparison: current.comparison,
       projected_variation_pct: decimalRatio((rounded(currentCents * BigInt(current.days_in_month), 2n) - referenceCents) * 100n, referenceCents),
     } };
+  return data;
+}
+
+export function emptyPrintFixture() {
+  const data = scopedPrintFixture(false);
+  data.months = [];
+  data.unit_months = [];
+  data.ranking = [];
+  data.metadata.missing_months = ["2026-09-01"];
+  data.summary = { ...data.summary, total: "0.00", stone: "0.00", pix: "0.00", daily_total: "0.00", adjustment_total: "0.00",
+    monthly_average: null, latest: null, leader: null, top_two_share_pct: null };
+  data.payment_mix = { stone: "0.00", pix: "0.00", stone_share_pct: null, pix_share_pct: null };
+  data.daily = { competency: null, reference_month: null, cutoff_day: null, points: [], totals: [] };
+  data.insights.pace = null;
   return data;
 }

@@ -6,7 +6,6 @@ import { LoadingState, Modal } from "../../../shared/ui";
 import { salesDashboard } from "../api";
 import type { DashboardFilters, SalesDashboard } from "../types";
 import { printGrantKey, printMessage, verifyPrintAccess, verifyPrintEnvelope, verifyVisibleDashboard } from "./authorize";
-import "./print.css";
 
 const browserLocation = () => window.location.pathname + window.location.search + window.location.hash;
 const presentationChanged = "A apresentação mudou durante a preparação. Confira a Visão geral e tente novamente.";
