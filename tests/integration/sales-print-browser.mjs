@@ -157,7 +157,9 @@ async function buttonLayout(page) {
 }
 
 async function capture(page, name, fullPage = false) {
-  if (process.env.VEN05B_ARTIFACT_DIR) await page.screenshot({ path: join(directory, `${name}.png`), fullPage });
+  if (!process.env.VEN05B_ARTIFACT_DIR) return;
+  if (fullPage) await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await page.screenshot({ path: join(directory, `${name}.png`), fullPage });
 }
 
 function ordered(text, titles) {
@@ -293,9 +295,13 @@ try {
 
   await page.getByRole("button", { name: "Aplicar filtros" }).click();
   await page.waitForURL(/scope=combined/);
+  await page.locator(".sales-applied").filter({ hasText: "Stone + PIX" }).waitFor();
   await print.waitFor();
   await page.waitForFunction(() => [...document.querySelectorAll("button")].some(b => b.textContent === "Imprimir / PDF" && !b.disabled));
-  await page.locator(`${dailyTable} > summary`).click();
+  if (await page.locator(dailyTable).getAttribute("open") === null) {
+    await page.locator(`${dailyTable} > summary`).click();
+  }
+  await page.locator(`${dailyTable}[open]`).waitFor();
   await capture(page, "visao-geral-combinado-aberta", true);
   await prepare(scope, 4);
   assert.equal(scope.requests.at(-1).p_scope, "combined");
@@ -305,7 +311,9 @@ try {
   await scope.context.close();
 
   phase = "fidelidade, estado das séries, grupos e ordem original";
-  const sample = await open("from=2026-07&to=2026-09&scope=combined", () => globalPrintFixture(), [grant()]);
+  const sample = await open("from=2026-07&to=2026-09&scope=combined", () => globalPrintFixture(), [grant(), { ...grant(), permission: "sales.entry.read" }]);
+  assert.equal(await sample.page.locator(".page-title .page-actions").innerText(), "Ir para lançamentos");
+  await capture(sample.page, "filtros-visao-geral");
   const legend = sample.page.getByRole("group", { name: "Séries das barras empilhadas" });
   await legend.getByRole("button", { name: /U002/ }).click();
   assert.equal(await legend.getByRole("button", { name: /U002.*oculta/ }).getAttribute("aria-pressed"), "false");

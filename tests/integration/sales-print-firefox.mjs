@@ -114,7 +114,9 @@ try {
     });
     const path = await save(name, result.data, "pdf");
     assert.match(execFileSync("pdfinfo", [path], { encoding: "utf8" }), /Page size:\s+84[012](?:\.\d+)? x 59[456](?:\.\d+)? pts/);
-    return execFileSync("pdftotext", ["-layout", path, "-"], { encoding: "utf8" }).replace(/\s+/g, " ");
+    const pages = execFileSync("pdftotext", ["-layout", path, "-"], { encoding: "utf8" }).split("\f").slice(0, -1);
+    assert.ok(pages.every(page => page.trim().length >= 25), "PDF do Firefox sem páginas vazias");
+    return pages.join(" ").replace(/\s+/g, " ");
   }
 
   await mkdir(output, { recursive: true });
