@@ -69,7 +69,7 @@ export function globalPrintFixture(dense = false) {
     const cents = monthlyTotals[i], total = decimal(cents);
     const partial = date === latest;
     const baseDays = partial ? 2 : days;
-    const previous = monthlyTotals[i - 1] ?? 20_000n;
+    const previous = monthlyTotals[i - 1] ?? cents / 2n;
     return {
       ...data.summary.latest!, competency: date, total, stone: total, pix: "0.00", daily_total: total,
       adjustment_total: "0.00", partial, is_closed: !partial, days_in_month: days, last_day_with_data: baseDays,

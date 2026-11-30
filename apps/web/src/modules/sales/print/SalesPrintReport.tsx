@@ -119,14 +119,20 @@ function Monthly({ data }: { data: SalesDashboard }) {
   }
   return <section>
     <h2>Comparativo financeiro</h2>
-    <p>O resumo mensal traz os valores exatos da evolução. A base indica dias considerados e unidades com total positivo sobre o total do recorte.</p>
-    <Table title="Resumo financeiro mensal" widths={combined ? ["11%", "13%", "9%", "13%", "13%", "9%", "14%", "18%"] : ["11%", "15%", "15%", "14%", "10%", "15%", "20%"]}
-      columns={["Competência", "Stone", ...(combined ? ["PIX"] : []), "Total exibido", "Média por dia", "Base", "Situação", "Variação e referência"]}>
+    <p>O resumo financeiro mensal traz os valores exatos da evolução e a média por dia de base.</p>
+    <Table title="Resumo financeiro mensal" columns={["Competência", "Stone", ...(combined ? ["PIX"] : []), "Total exibido", "Média por dia"]}>
       {data.months.map(m => <tr key={m.competency}>
         <th scope="row">{competency(m.competency)}</th><td>{money(m.stone)}</td>{combined && <td>{money(m.pix)}</td>}
         <td>{money(m.total)}</td><td>{money(m.daily_average)}</td>
+      </tr>)}
+    </Table>
+    <p>A base de comparação indica os dias considerados e as unidades com total positivo sobre o total do recorte.</p>
+    <Table title="Base mensal e comparação" widths={["13%", "14%", "22%", "16%", "35%"]}
+      columns={["Competência", "Base", "Situação", "Variação", "Referência e valores comparados"]}>
+      {data.months.map(m => <tr key={m.competency}>
+        <th scope="row">{competency(m.competency)}</th>
         <td>{m.partial === null ? "Dias indisponíveis" : `${m.partial ? m.last_day_with_data : m.days_in_month} dias`}<small>{positiveUnits.get(m.competency) ?? 0} / {data.units.length} unid.</small></td>
-        <td>{monthStatus(m)}</td><td><strong>{ratio(m.comparison.variation_pct)}</strong><small><Comparison month={m} /></small></td>
+        <td>{monthStatus(m)}</td><td>{ratio(m.comparison.variation_pct)}</td><td><Comparison month={m} /></td>
       </tr>)}
     </Table>
   </section>;

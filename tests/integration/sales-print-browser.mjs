@@ -247,6 +247,11 @@ try {
     "U100 · Unidade Sintética 100", "Mapa de intensidade · bloco 6 de 6", dashboardMoney(data.summary.total),
   ], { maximumPages: 52, minimumPages: 16 });
   const matrix = large.pages.filter(p => p.includes("Mapa de intensidade · bloco"));
+  const monthly = cleanText(large.pages.filter(p => p.includes("Resumo financeiro mensal")).join(" "));
+  for (const month of data.months) {
+    assert.ok(monthly.includes(dashboardMoney(month.total)), "Total mensal de grande magnitude inteiro no resumo");
+    assert.ok(monthly.includes(dashboardMoney(month.daily_average)), "Média de grande magnitude inteira no resumo");
+  }
   assert.ok(matrix.length > 10, "Cabeçalhos da matriz se repetem");
   assert.ok(large.pages.filter(p => p.includes("Ranking das unidades")).length > 1, "Cabeçalho de ranking se repete");
   const matrixText = cleanText(matrix.join(" "));
