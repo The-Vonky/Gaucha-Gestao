@@ -1,6 +1,8 @@
 # VEN-05B — Impressão e PDF da Visão geral de Vendas
 
-Candidata à nova homologação no DEV pessoal pela [PR #142](https://github.com/The-Vonky/Gaucha-Gestao/pull/142). A revisão manual do mantenedor no Firefox avaliou o SHA `ffc2211e372f5447f94a819ddcff686d3aeaafd1` e definiu que a impressão deve reproduzir a Visão geral existente, com as séries visíveis e ocultas e as seções abertas ou recolhidas no momento da emissão. Esta decisão substitui a apresentação gerencial alternativa da primeira rodada.
+Homologada no DEV pessoal pelo mantenedor em 01/12/2026 no SHA `5e77c025891fb9f69bff55a25dd338262adcec2a`, com aceite definitivo e autorização explícita de merge na [PR #142](https://github.com/The-Vonky/Gaucha-Gestao/pull/142). A próxima etapa planejada é a VEN-06, de migração sintética e reconciliação.
+
+Na primeira revisão no Firefox, o mantenedor avaliou o SHA `ffc2211e372f5447f94a819ddcff686d3aeaafd1` e definiu que a impressão deve reproduzir a Visão geral existente, com as séries visíveis e ocultas e as seções abertas ou recolhidas no momento da emissão. Esta decisão substitui a apresentação gerencial alternativa da primeira rodada.
 
 ## Uso
 
@@ -53,6 +55,10 @@ flowchart LR
 
 ## Aceite e validação
 
+O aceite cobre a impressão da Visão geral pelo card de filtros, a retirada dos filtros avançados, o modal de preparação, os sete blocos e as oito folhas no cenário comum. Inclui Evolução e Ranking separados, paleta por unidade, modais do Panorama, zebrado do Resumo mensal, integridade das tabelas e paginação densa. No SHA homologado, os nove jobs passaram com 1.253 testes em 86 arquivos e zero achados no `npm audit` após corrigir `cross-spawn`, `react-router` e `react-router-dom`. [Fundação e integrações](https://github.com/The-Vonky/Gaucha-Gestao/actions/runs/46702439655) · [Infraestrutura e Identity](https://github.com/The-Vonky/Gaucha-Gestao/actions/runs/46702438775)
+
+O agente revisou o diff, a CI e as evidências. A decisão cabe ao mantenedor único, sem segunda revisão humana independente. A impressão física fica sem comprovação. A ocorrência local de responsividade do botão de Relatos em Comunicados permanece separada. Ela foi reproduzida com o React Router anterior, e a suíte padrão de Comunicados passou na CI.
+
 | Referência | Evidência |
 | --- | --- |
 | VEN-F19 / EQ-31 / VEN-D01 | Mesmos componentes e estado visual da Visão geral em A4 paisagem. Comparação de capturas com PDFs de dados sintéticos. |
@@ -74,4 +80,4 @@ O WebDriver BiDi usa o motor real do Firefox. O diálogo nativo pode alterar esc
 
 ## Reversão
 
-Para voltar ao código anterior no notebook, confira a árvore local e troque para a branch desejada. Após eventual integração, a reversão pode ser feita em PR de código. O banco e o catálogo de autorização dispensam reversão. A PR continua em rascunho até nova homologação e aceite explícito. PROD NO-GO.
+Para voltar ao código anterior no notebook, confira a árvore local e troque para a branch desejada. A reversão da integração é feita em PR de código. O banco e o catálogo de autorização dispensam reversão. PROD NO-GO.

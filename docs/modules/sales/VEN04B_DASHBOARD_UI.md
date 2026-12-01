@@ -82,10 +82,10 @@ flowchart LR
   F --> D
 ```
 
-Na candidata [VEN-05B](VEN05B_PRINT_PDF.md), **Imprimir / PDF** fica à esquerda
+Na [VEN-05B homologada no DEV](VEN05B_PRINT_PDF.md), **Imprimir / PDF** fica à esquerda
 na linha de ações do card de filtros. A impressão reutiliza a própria Visão geral
 após revalidar sessão e conferir a equivalência dos dados. O papel conserva o
-estado das séries e das seções expansíveis.
+estado das séries e das seções expansíveis. Evolução mensal e Ranking ocupam linhas próprias na tela e começam em folhas distintas no PDF. Os modais dos três cards do Panorama ficam na tela, e o Resumo mensal mantém as linhas alternadas nos dois meios.
 
 ## Filtros e foco
 
@@ -209,9 +209,7 @@ EQ-37 gerencial cobre loading/vazio/erro/retry/revogação/teclado/reduced-motio
 
 ## Limites e reversão
 
-Sem Excel/PDF/print (VEN-05), migração histórica (VEN-06), homologação global
-(VEN-07), operação/cutover (VEN-08), Modo Apresentar, serviço privilegiado novo,
-fechamento manual ou mudança no legado. VEN-04A permanece integrada.
+O escopo original da VEN-04B termina no Dashboard. A exportação Excel pertence à [VEN-05A](VEN05A_EXCEL_EXPORT.md), e a impressão/PDF à [VEN-05B](VEN05B_PRINT_PDF.md). A VEN-06 planeja migração sintética e reconciliação. A homologação global (VEN-07) e a operação/cutover (VEN-08) seguem seus próprios critérios. Modo Apresentar, serviço privilegiado novo, fechamento manual e mudança no legado ficaram fora da VEN-04B.
 Reversão de interface: reverter os commits desta PR; schema/RPCs permanecem iguais.
 Fixtures sintéticas imutáveis e auditoria não são removidas por essa reversão.
 Sem segunda revisão humana presumida. Mantenedor revisa diff/CI/riscos e decide merge.
