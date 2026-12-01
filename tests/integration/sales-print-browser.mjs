@@ -193,6 +193,7 @@ try {
   assert.doesNotMatch(direct.text, /0,11|Unidade sintética/);
   await page.keyboard.press("Escape");
   await scopedExplanation.waitFor({ state: "detached" });
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
 
   let held = scope.hold();
   const callsBefore = scope.requests.length;
