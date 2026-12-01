@@ -24,6 +24,10 @@ Se faltarem bibliotecas do sistema, consulte a instalação usada na [CI](../../
 - **Evidências.** Vincule artefatos novos no registro correspondente. Para custódia por hash, versione um `SHA256SUMS` (ou `SHA256SUMS.txt`) com SHA-256 e caminhos relativos a arquivos regulares dentro do diretório do manifesto. Preserve os bytes publicados, incluindo finais LF quando os hashes foram calculados com LF. Para mudança legítima, prefira evidência com nova revisão e manifesto próprio. Qualquer alteração ao manifesto histórico protegido precisa de justificativa e revisão explícitas na PR, com a verificação da origem dos novos bytes e atualização deliberada do digest protegido. O validador somente lê os arquivos.
 - **Limites.** A automação confere vínculos, formatos e contratos objetivos. Revisão técnica verifica significado, atualidade das políticas, conteúdo de evidências sem manifesto e autorizações. O número de documentos, links e diagramas é calculado em cada execução.
 
+## Auditoria de dependências
+
+O job `validate` instala a árvore do lockfile com `npm ci` e audita também as dependências de desenvolvimento com `npm audit --audit-level=moderate`. Para uma correção pontual, registre os advisories com `npm audit --json`, confirme a origem dos pacotes com `npm explain` e revise as mudanças propostas por `npm audit fix --dry-run`. Preserve os intervalos dos manifests quando a versão corrigida couber neles. Confira o diff do lockfile e repita a instalação e a auditoria antes de enviar a PR.
+
 ## Registro histórico da fundação
 
 O recorte a seguir acompanha a baseline de outubro de 2026. O [registro de outubro do guia](https://github.com/The-Vonky/Gaucha-Gestao/blob/d0573512e97e9d93cc0202411b783d1a6f16d2f5/docs/development/LOCAL_FOUNDATION.md) preserva o roteiro anterior da Supabase CLI. Para autorização vigente e estado de implementação, consulte o [portal](../README.md).
@@ -79,7 +83,7 @@ isso não substitui a API real. A CI inclui `tests/integration/action-plans.mjs`
 Storage e Chromium a 375px (Admin também a 768/1024/1440).
 `audit-evidence.mjs` acrescenta bytes reais de Storage, concorrência em duas sessões
 PostgreSQL, matriz de acesso, reconciliation e restauração de um arquivo. Seu runner
-recusa endpoints fora de `127.0.0.1`. O workflow audita também as dependências de desenvolvimento com `npm audit --audit-level=moderate`.
+recusa endpoints fora de `127.0.0.1`.
 A presença de uma suíte no workflow não comprova que sua execução passou; consulte
 os jobs da revisão correspondente.
 Dispositivos reais iOS/Android exigem validação manual separada.
