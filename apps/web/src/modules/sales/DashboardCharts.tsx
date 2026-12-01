@@ -1,5 +1,5 @@
 import { createContext, memo, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { chartScale, compactMoney, compactPercent, competency, dashboardMoney as money, intensity, monthStatus, percent, stackCoordinates, unitColor, visualMaximum, visualRatio } from "./dashboard";
+import { chartScale, compactMoney, compactPercent, competency, dailySeries, dashboardMoney as money, intensity, monthStatus, percent, stackCoordinates, unitColors, visualMaximum, visualRatio } from "./dashboard";
 import { competencyLabel } from "./CompetencySelect";
 import type { SalesDashboard } from "./types";
 
@@ -47,10 +47,14 @@ function Chart({ minimum = 680, label, children }: { minimum?: number; label: st
   </div>;
 }
 function Grid({ scale, width }: { scale: ReturnType<typeof chartScale>; width: number }) {
-  return <g className="sales-grid" aria-hidden="true">{scale.ticks.map(value => <g key={value}>
-    <line x1="92" x2={width - 36} y1={scale.y(value)} y2={scale.y(value)} />
-    <text x="82" y={scale.y(value) + 4} textAnchor="end">{compactMoney(value)}</text>
-  </g>)}</g>;
+  return <g className="sales-grid" aria-hidden="true">{scale.ticks.map(value => {
+    const label = compactMoney(value);
+    return <g key={value}>
+      <line x1="92" x2={width - 36} y1={scale.y(value)} y2={scale.y(value)} />
+      <text x="82" y={scale.y(value) + 4} textAnchor="end"
+        textLength={label.length > 12 ? 78 : undefined} lengthAdjust="spacingAndGlyphs">{label}</text>
+    </g>;
+  })}</g>;
 }
 export function CompactPercent({ value }: { value: string | null | undefined }) {
   return <span title={`Percentual exato: ${percent(value)}`}><span aria-hidden="true">{compactPercent(value)}</span><span className="visually-hidden">Percentual exato: {percent(value)}</span></span>;
@@ -96,19 +100,21 @@ export const MonthlyEvolution = memo(function MonthlyEvolution({ data, onFocus }
 });
 
 export const Ranking = memo(function Ranking({ data, onFocus }: { data: SalesDashboard; onFocus: Focus }) {
+  const colors = useMemo(() => unitColors(data.units.map(unit => unit.id)), [data.units]);
   const names = new Map(data.units.map(u => [u.id, `${u.code} · ${u.name}${u.active ? "" : " (inativa)"}`]));
   const max = visualMaximum(data.ranking.map(r => r.total));
   return <Figure title="Ranking de unidades" badge={`${data.ranking.length} unidades`} description="Contribuição no período. Ordem e desempate da API; selecione para focar.">
     {!data.ranking.length ? <p>Sem unidades com total positivo neste recorte.</p> : <ol className="sales-ranking">{data.ranking.map(r =>
       <li key={r.unit_id}><button className="sales-rank" data-unit={r.unit_id} onClick={() => onFocus(r.unit_id)} aria-label={`Focar unidade ${names.get(r.unit_id)}`}>
-        <span className="sales-rank-name" title={names.get(r.unit_id)}><strong><i className="sales-swatch" style={{ background: unitColor(r.unit_id) }} />{r.position}. {names.get(r.unit_id)}</strong>{r.position === 1 && <small>Líder do recorte</small>}</span>
-        <span className="sales-rank-track" aria-hidden="true"><span style={{ width: `${Math.max(0, visualRatio(r.total, max)) * 100}%`, background: unitColor(r.unit_id) }} /></span>
+        <span className="sales-rank-name" title={names.get(r.unit_id)}><strong><i className="sales-swatch" style={{ background: colors.get(r.unit_id) }} />{r.position}. {names.get(r.unit_id)}</strong>{r.position === 1 && <small>Líder do recorte</small>}</span>
+        <span className="sales-rank-track" aria-hidden="true"><span style={{ width: `${Math.max(0, visualRatio(r.total, max)) * 100}%`, background: colors.get(r.unit_id) }} /></span>
         <span className="numeric">{money(r.total)}<small><CompactPercent value={r.share_pct} /> de participação</small></span>
       </button></li>)}</ol>}
   </Figure>;
 });
 
 export const Stacked = memo(function Stacked({ data, onFocus }: { data: SalesDashboard; onFocus: Focus }) {
+  const colors = useMemo(() => unitColors(data.units.map(unit => unit.id)), [data.units]);
   const [hidden, setHidden] = useState<Set<string>>(() => new Set());
   const [highlight, setHighlight] = useState("");
   const matrix = useMemo(() => new Map(data.unit_months.map(c => [`${c.unit_id}/${c.competency}`, c])), [data.unit_months]);
@@ -127,31 +133,50 @@ export const Stacked = memo(function Stacked({ data, onFocus }: { data: SalesDas
       const slot = (width - 130) / Math.max(1, bars.length), barWidth = Math.min(86, slot * .62);
       return <><Grid scale={scale} width={width} />
         <line className="sales-axis" x1="92" x2={width - 36} y1={scale.y("0.00")} y2={scale.y("0.00")} />
-        {bars.map((bar, i) => <g key={data.months[i].competency}>{bar.filter(s => !zero(s.c.total)).map(s =>
-          <Mark key={s.u.id} label={`Focar ${s.u.code} · ${s.u.name}, ${competency(s.c.competency)}: ${money(s.c.total)}`} onFocus={() => onFocus(s.u.id, s.c.competency)}>
-            <rect data-unit={s.u.id} x={92 + slot * i + (slot - barWidth) / 2} y={Math.min(scale.y(s.start), scale.y(s.end))} width={barWidth} height={Math.max(1, Math.abs(scale.y(s.end) - scale.y(s.start)))} rx="2" fill={unitColor(s.u.id)} opacity={highlight && data.units.some(u => u.id === highlight) && highlight !== s.u.id ? .3 : 1} />
-          </Mark>)}<text x={92 + slot * (i + .5)} y="288" textAnchor="middle">{competency(data.months[i].competency)}{data.months[i].partial === true ? " * parcial" : ""}</text></g>)}
+        {bars.map((bar, i) => {
+          const month = data.months[i], center = 92 + slot * (i + .5);
+          return <g className="sales-stack-month" key={month.competency}>{bar.filter(s => !zero(s.c.total)).map(s =>
+            <Mark key={s.u.id} label={`Focar ${s.u.code} · ${s.u.name}, ${competency(s.c.competency)}: ${money(s.c.total)}`} onFocus={() => onFocus(s.u.id, s.c.competency)}>
+              <rect data-unit={s.u.id} x={center - barWidth / 2} y={Math.min(scale.y(s.start), scale.y(s.end))} width={barWidth} height={Math.max(1, Math.abs(scale.y(s.end) - scale.y(s.start)))} rx="2" fill={colors.get(s.u.id)} opacity={highlight && data.units.some(u => u.id === highlight) && highlight !== s.u.id ? .3 : 1} />
+            </Mark>)}
+            <text x={center} y="288" textAnchor="middle">{competency(month.competency)}{month.partial === true &&
+              <><tspan className="sales-stack-partial"> * parcial</tspan><tspan className="sales-stack-partial-paper" x={center} dy="12">* parcial</tspan></>}
+            </text>
+          </g>;
+        })}
       </>;
     }}</Chart>
     <div className="sales-legend" role="group" aria-label="Séries das barras empilhadas">{data.units.map(u =>
       <button key={u.id} data-unit={u.id} aria-pressed={!hidden.has(u.id)} onMouseEnter={() => setHighlight(u.id)} onMouseLeave={() => setHighlight("")} onFocus={() => setHighlight(u.id)} onBlur={() => setHighlight("")}
         onClick={() => setHidden(old => { const next = new Set(old); if (next.has(u.id)) next.delete(u.id); else next.add(u.id); return next; })}>
-        <span className="sales-swatch" style={{ background: unitColor(u.id) }} aria-hidden="true" />{u.code} · {u.name} · {hidden.has(u.id) ? "oculta" : "visível"}
+        <span className="sales-swatch" style={{ background: colors.get(u.id) }} aria-hidden="true" />{u.code} · {u.name} · {hidden.has(u.id) ? "oculta" : "visível"}
       </button>)}</div>
   </Figure>;
 });
 
-export const Heatmap = memo(function Heatmap({ data, onFocus }: { data: SalesDashboard; onFocus: Focus }) {
+export const Heatmap = memo(function Heatmap({ data, onFocus, paper = false }: { data: SalesDashboard; onFocus: Focus; paper?: boolean }) {
+  const colors = useMemo(() => unitColors(data.units.map(unit => unit.id)), [data.units]);
   const matrix = useMemo(() => new Map(data.unit_months.map(c => [`${c.unit_id}/${c.competency}`, c])), [data.unit_months]);
-  return <Figure title="Heatmap · unidade × competência" description="A intensidade vem do contrato analítico. Cada célula informa seu valor e pode ser selecionada por Enter ou Espaço.">
-    <Scroll label="Heatmap de vendas"><table><thead><tr><th scope="col">Unidade</th>{data.months.map(m => <th key={m.competency} scope="col">{competency(m.competency)}{m.partial === true ? " · parcial" : ""}</th>)}</tr></thead>
-      <tbody>{data.units.map(u => <tr key={u.id}><th scope="row"><span className="sales-swatch" style={{ background: unitColor(u.id) }} aria-hidden="true" /> {u.code} · {u.name}{!u.active && " (inativa)"}</th>{data.months.map(m => {
+  const table = (months: SalesDashboard["months"]) => <Scroll label="Heatmap de vendas"><table><thead><tr><th scope="col">Unidade</th>{months.map(m => <th key={m.competency} scope="col">{competency(m.competency)}{m.partial === true ? " · parcial" : ""}</th>)}</tr></thead>
+      <tbody>{data.units.map(u => <tr key={u.id}><th scope="row"><span className="sales-swatch" style={{ background: colors.get(u.id) }} aria-hidden="true" /> {u.code} · {u.name}{!u.active && " (inativa)"}</th>{months.map(m => {
         const c = matrix.get(`${u.id}/${m.competency}`)!;
         return <td key={m.competency}><button className="sales-heat-cell" data-intensity={c.intensity}
           style={{ backgroundColor: `color-mix(in srgb, var(--brand-green-600) ${8 + intensity(c.intensity) * 30}%, var(--color-surface))` }}
           aria-label={`Focar célula ${u.code} · ${u.name}, ${competency(m.competency)}: ${money(c.total)}${zero(c.total) ? ", sem movimento financeiro" : ""}`}
           onClick={() => onFocus(u.id, m.competency)}>{money(c.total)}{zero(c.total) && <small>Sem movimento financeiro</small>}</button></td>;
-      })}</tr>)}</tbody></table></Scroll>
+      })}</tr>)}</tbody></table></Scroll>;
+
+  // A mesma matriz continua em faixas de competências quando excede a largura do A4.
+  const columnsPerSheet = 4;
+  const bands = paper && data.months.length > columnsPerSheet
+    ? Array.from({ length: Math.ceil(data.months.length / columnsPerSheet) }, (_, i) =>
+      data.months.slice(i * columnsPerSheet, (i + 1) * columnsPerSheet))
+    : [];
+  return <Figure title="Heatmap · unidade × competência" description="A intensidade vem do contrato analítico. Cada célula informa seu valor e pode ser selecionada por Enter ou Espaço.">
+    <div className="sales-heatmap-full">{table(data.months)}</div>
+    {bands.length > 0 && <div className="sales-heatmap-paper">
+      {bands.map(months => <div key={months[0].competency}>{table(months)}</div>)}
+    </div>}
   </Figure>;
 });
 
@@ -163,22 +188,25 @@ export const DailyAnalysis = memo(function DailyAnalysis({ data, analysis, daily
     && m.competency.slice(0, 7) <= data.filters.to.slice(0, 7) && !data.metadata.missing_months.includes(m.competency));
   const source = analysis ?? (!onDailyMonthChange ? data : undefined);
   const daily = source?.daily ?? { competency: null, reference_month: null, cutoff_day: null, points: [], totals: [] };
-  const month = source?.months.find(m => m.competency === daily.competency);
   const chosen = dailyMonth || available.at(-1)?.competency.slice(0, 7) || "";
-  const elapsed = new Set(daily.points.filter(p => p.has_elapsed).map(p => `${p.competency}/${p.day}`));
-  const current = daily.totals.filter(p => p.competency === daily.competency && elapsed.has(`${p.competency}/${p.day}`));
-  const reference = daily.totals.filter(p => p.competency === daily.reference_month && elapsed.has(`${p.competency}/${p.day}`));
-  const estimate = month?.projection_is_estimate === true ? month.projection : null;
+  const selectedMonth = available.find(m => m.competency.slice(0, 7) === chosen);
+  const monthLabel = (m: SalesDashboard["months"][number]) =>
+    `${competencyLabel(m.competency)}${m.partial === true ? " · parcial" : m.partial === null ? " · status indeterminado" : ""}`;
+  const fallbackLabel = chosen ? `${competencyLabel(chosen)} · sem movimento` : "Sem competências disponíveis";
+  const { month, observed: current, reference, estimate } = dailySeries({ daily, months: source?.months ?? [] });
   const scale = chartScale([...current, ...reference].map(p => p.cumulative).concat(estimate ?? "0.00"));
   const maxDay = Math.max(month?.days_in_month ?? 31, ...reference.map(p => p.day));
   const observed = current.at(-1);
   const selected = current.find(p => String(p.day) === day);
   return <Figure title="Acumulado diário e projeção" description={<>{daily.cutoff_day !== null && `Corte até dia ${daily.cutoff_day}. `}Ajustes mensais não são distribuídos entre dias.</>}
-    controls={onDailyMonthChange && <label className="sales-daily-select">Competência do gráfico<select aria-label="Competência do gráfico" value={chosen}
-      disabled={!available.length} onChange={e => onDailyMonthChange(e.target.value)}>
-      {!available.some(m => m.competency.slice(0, 7) === chosen) && <option value={chosen}>{chosen ? `${competencyLabel(chosen)} · sem movimento` : "Sem competências disponíveis"}</option>}
-      {available.map(m => <option key={m.competency} value={m.competency.slice(0, 7)}>{competencyLabel(m.competency)}{m.partial === true ? " · parcial" : m.partial === null ? " · status indeterminado" : ""}</option>)}
-    </select></label>}>
+    controls={onDailyMonthChange && <>
+      <label className="sales-daily-select">Competência do gráfico<select aria-label="Competência do gráfico" value={chosen}
+        disabled={!available.length} onChange={e => onDailyMonthChange(e.target.value)}>
+        {!selectedMonth && <option value={chosen}>{fallbackLabel}</option>}
+        {available.map(m => <option key={m.competency} value={m.competency.slice(0, 7)}>{monthLabel(m)}</option>)}
+      </select></label>
+      <span className="sales-daily-paper">Competência do gráfico · {selectedMonth ? monthLabel(selectedMonth) : fallbackLabel}</span>
+    </>}>
     <div aria-busy={loading} className="sales-daily-content">
     {loading && <p role="status" className="sales-chart-note">Carregando competência diária…</p>}
     {error && <p role="alert">{error} <button type="button" onClick={onRetry}>Tentar novamente no gráfico</button></p>}

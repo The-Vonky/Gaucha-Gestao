@@ -1,0 +1,200 @@
+.sales-print-root, .sales-daily-paper, .sales-heatmap-paper, .sales-stack-partial-paper { display: none; }
+.sales-paper-block { display: contents; }
+
+.sales-print-error {
+  flex-basis: 100%;
+  order: 1;
+  margin: 0;
+  color: var(--danger);
+  font-size: .8125rem;
+}
+
+@page sales-dashboard-paper {
+  size: A4 landscape;
+  margin: 12mm;
+}
+
+@media print {
+  body:has(> .sales-print-root) > :not(#root, .sales-print-root),
+  body:has(> .sales-print-root:not([data-active])) > #root {
+    display: none !important;
+  }
+  html:has(body > .sales-print-root) { page: sales-dashboard-paper; }
+  body:has(> .sales-print-root) { margin: 0; }
+  .sales-print-root:not([data-active]) { display: block; }
+
+  body:has(> .sales-print-root[data-active]) > #root { display: block !important; }
+  body:has(> .sales-print-root[data-active]) #root :has(.sales-dashboard) > :not(.sales-dashboard, :has(.sales-dashboard)) {
+    display: none !important;
+  }
+  body:has(> .sales-print-root[data-active]) :is(.authenticated-application, .layout, .workspace, main#main) {
+    display: block;
+    width: auto;
+    min-height: 0;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+  }
+  body:has(> .sales-print-root[data-active]) .sales-dashboard {
+    print-color-adjust: exact;
+  }
+  .sales-paper-block { display: flow-root; }
+  .sales-paper-block + .sales-paper-block { break-before: page; }
+  .sales-paper-block > .sales-section-heading { margin-top: 0; }
+  .sales-paper-block > .sales-figure:last-child { margin-bottom: 0; }
+
+  .sales-dashboard :is(.page-actions, .sales-dashboard-filters, .sales-daily-select, .sales-tooltip, dialog:has(> .sales-insight-modal)),
+  .sales-dashboard button:not(.sales-rank, .sales-heat-cell, .sales-legend button, .sales-chart-scroll table button) {
+    display: none !important;
+  }
+  .sales-dashboard details:not([open]) > :not(summary) { display: none !important; }
+  .sales-dashboard .sales-daily-paper { display: block; font-size: .75rem; }
+  .sales-dashboard .sales-heatmap-paper { display: block; }
+  .sales-dashboard .sales-figure:has(.sales-heatmap-paper) .sales-heatmap-full { display: none; }
+  .sales-heatmap-paper > div + div { margin-top: .75rem; }
+
+  .sales-paper-performance .sales-analysis-grid > .sales-figure + .sales-figure { break-before: page; }
+  .sales-paper-overview .page-title { margin-bottom: .85rem; }
+  .sales-paper-overview .sales-applied { font-size: .875rem; margin-block: .5rem; }
+  .sales-paper-overview .notice { margin-block: .5rem; padding-block: .5rem; }
+  .sales-dashboard .sales-secondary-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sales-dashboard .sales-insight:last-child { grid-column: auto; }
+  .sales-paper-overview .sales-kpis {
+    grid-template-columns: minmax(0, 1.12fr) repeat(2, minmax(0, 1fr)) minmax(0, 1.3fr);
+    margin: .75rem 0;
+  }
+  .sales-paper-overview .sales-kpis .metric { padding: .8rem 1rem; gap: .45rem; }
+  .sales-paper-overview .sales-kpis .metric-label { font-size: .75rem; }
+  .sales-paper-overview .sales-kpi-money:not(.sales-kpi-money-long) { font-size: 1.4rem; }
+  .sales-paper-overview .sales-figure:has(> .sales-insights) { margin-top: .6rem; }
+  .sales-paper-overview .sales-insights { grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.25fr); }
+  .sales-paper-overview .sales-insight { padding: .85rem; }
+  .sales-paper-overview .sales-insight h3 { font-size: 1rem; }
+  .sales-paper-overview .sales-insight p { font-size: .875rem; line-height: 1.4; }
+  .sales-paper-overview .sales-insight summary { padding-block: .25rem; }
+  .sales-paper-overview .sales-leader-name { font-size: 1.1rem; }
+  .sales-paper-overview .empty-state { padding-block: .75rem; }
+  .sales-paper-comparison .sales-section-heading { margin-bottom: .6rem; }
+  .sales-paper-comparison .sales-figure { padding-block: .8rem; }
+  .sales-paper-comparison .sales-figure:not(:last-child) { margin-bottom: .7rem; }
+  .sales-paper-comparison .sales-figure figcaption { margin-bottom: .55rem; }
+  .sales-paper-indicators .sales-kpis { gap: .75rem; margin: 1rem 0; }
+  .sales-paper-indicators .sales-kpis .metric { padding: .7rem 1rem; gap: .4rem; }
+  .sales-paper-indicators .sales-payment-definition > div { padding-block: .5rem; }
+  .sales-paper-indicators .sales-scope-summary { padding-top: .6rem; margin-top: .5rem; }
+  .sales-paper-indicators .sales-scope-summary > p { margin-bottom: .35rem; }
+  .sales-paper-indicators .sales-scope-summary dl {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 1rem;
+  }
+  .sales-paper-indicators .sales-scope-summary dl > div { display: block; padding-block: .2rem; break-inside: avoid; }
+  .sales-paper-indicators .sales-scope-summary dd { text-align: left; }
+  .sales-dashboard :is(.sales-kpi-money, .sales-leader-name, .sales-rank-name strong) {
+    display: block;
+    white-space: normal;
+    overflow: visible;
+    overflow-wrap: anywhere;
+  }
+
+  .sales-dashboard :is(.sales-chart-scroll, .sales-ranking, .sales-legend) {
+    overflow: visible;
+    max-height: none;
+  }
+  .sales-dashboard .sales-chart-scroll .sales-plot {
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: 100%;
+    height: auto;
+    break-inside: avoid;
+  }
+  .sales-paper-performance .sales-chart-scroll .sales-plot,
+  .sales-paper-composition .sales-chart-scroll .sales-plot { width: 100% !important; }
+  .sales-paper-performance .sales-chart-scroll .sales-plot { max-height: 18rem; }
+  .sales-paper-composition .sales-plot:has(.sales-stack-month:nth-child(12 of .sales-stack-month)) {
+    .sales-stack-month > text { font-size: 20px; }
+    .sales-stack-partial { display: none; }
+    .sales-stack-partial-paper { display: inline; font-size: 16px; }
+  }
+  .sales-paper-pace .sales-chart-scroll .sales-plot { max-height: 19rem; }
+  .sales-paper-performance .sales-rank {
+    grid-template-columns: minmax(0, 2fr) minmax(3rem, 1fr) max-content;
+    padding-block: .45rem;
+  }
+  .sales-paper-performance .sales-rank-track { grid-area: auto; }
+  .sales-dashboard :is(.page-title, .sales-applied, .sales-kpis, .sales-insights, .sales-plot, .sales-section-heading, figcaption,
+    .sales-ranking li, .sales-legend button, tr, .sales-definition > div) {
+    break-inside: avoid;
+  }
+  .sales-dashboard :is(.sales-section-heading, figcaption, summary) { break-after: avoid; }
+  .sales-dashboard .sales-chart-scroll:has(+ .sales-chart-note) { break-after: avoid; }
+  .sales-dashboard .sales-legend { display: block; }
+  .sales-dashboard .sales-legend button { min-height: 0; margin: .1rem; }
+  .sales-paper-composition .sales-figure { box-decoration-break: clone; }
+
+  .sales-dashboard table {
+    table-layout: fixed;
+    border-collapse: collapse;
+  }
+  .sales-dashboard thead { display: table-header-group; break-after: avoid; }
+  .sales-dashboard th { letter-spacing: normal; }
+  .sales-dashboard tfoot { display: table-row-group; }
+  .sales-dashboard tbody:has(+ tfoot) tr:last-child { break-after: avoid; }
+  .sales-dashboard tfoot { break-before: avoid; }
+  .sales-dashboard :is(th, td) {
+    min-width: 0;
+    padding: .35rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .sales-dashboard :is(.sales-monthly-summary, .sales-reconciliation) {
+    table-layout: auto;
+  }
+  .sales-dashboard :is(.sales-monthly-summary, .sales-reconciliation) :is(th, td) {
+    vertical-align: top;
+    padding-inline: .25rem;
+    overflow-wrap: normal;
+  }
+  .sales-dashboard .sales-monthly-summary thead :is(th:first-child, th:nth-last-child(3)),
+  .sales-dashboard .sales-monthly-summary tbody :is(td:nth-last-child(6), td:nth-last-child(4)) { white-space: nowrap; }
+  .sales-dashboard .sales-monthly-summary :is(th, td) { padding-block: .25rem; }
+  .sales-dashboard .sales-reconciliation th:last-child { width: 32%; }
+  .sales-dashboard .sales-context > div:last-child { grid-column: 1 / -1; break-inside: auto; }
+  .sales-dashboard :is(.sales-monthly-summary, .sales-reconciliation) td:last-child,
+  .sales-dashboard .sales-monthly-summary tbody td:nth-last-child(2) {
+    text-align: left;
+  }
+  .sales-dashboard .sales-table-money {
+    display: inline-block;
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+  .sales-dashboard .sales-monthly-summary .sales-table-money-long { font-size: .65rem; }
+  .sales-dashboard .sales-monthly-summary tfoot .sales-table-money-long { font-size: .6rem; }
+  .sales-dashboard .sales-figure:has(.sales-monthly-summary .sales-table-money-long) { padding-inline: .65rem; }
+  .sales-dashboard .sales-monthly-summary:has(.sales-table-money-long) :is(th, td) {
+    padding-inline: .15rem;
+    font-family: Arial, var(--font-sans);
+  }
+  .sales-dashboard :is(.sales-heatmap-full, .sales-heatmap-paper) th:first-child { width: 24%; }
+  .sales-dashboard .sales-heatmap-full thead tr:has(th:last-child:nth-child(-n+3)) th:first-child { width: 36%; }
+  .sales-dashboard :is(.sales-heatmap-full, .sales-heatmap-paper) :is(th, td) { padding-block: .25rem; }
+  .sales-dashboard .sales-heat-cell {
+    min-width: 0;
+    min-height: 0;
+    padding: .25rem .35rem;
+    font-size: .75rem;
+    white-space: nowrap;
+  }
+  .sales-dashboard .sales-heat-cell small { white-space: normal; }
+  .sales-dashboard :is(th, td) button:not(.sales-heat-cell) {
+    padding: 0;
+    min-height: 0;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    color: inherit;
+  }
+  .sales-dashboard :is(.sales-rank, .sales-heat-cell, .sales-legend button, th button, td button) { cursor: default; }
+}

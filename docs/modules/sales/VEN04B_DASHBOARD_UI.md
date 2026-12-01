@@ -82,6 +82,11 @@ flowchart LR
   F --> D
 ```
 
+Na [VEN-05B homologada no DEV](VEN05B_PRINT_PDF.md), **Imprimir / PDF** fica à esquerda
+na linha de ações do card de filtros. A impressão reutiliza a própria Visão geral
+após revalidar sessão e conferir a equivalência dos dados. O papel conserva o
+estado das séries e das seções expansíveis. Evolução mensal e Ranking ocupam linhas próprias na tela e começam em folhas distintas no PDF. Os modais dos três cards do Panorama ficam na tela, e o Resumo mensal mantém as linhas alternadas nos dois meios.
+
 ## Filtros e foco
 
 Padrão Stone, janeiro até o mês corrente em `America/Sao_Paulo`. Datas de competência
@@ -101,7 +106,8 @@ entre montagens da área. Retornar após CRUD refaz a leitura.
 
 UUID inválido ou fora do escopo gera indisponibilidade; não vira filtro global.
 O banco verifica novamente a autorização. Se todas excederem 100, a resposta é erro,
-sem total parcial; **Recorte direto por UUID** permite escolher uma unidade autorizada.
+sem total parcial. Use um link direto `?unit=<UUID>` para uma unidade autorizada.
+O card de filtros usa o seletor principal de unidade e dispensa **Filtros avançados**.
 Uma seleção unitária não descobre nomes de outras unidades. Seletores mostram somente
 o catálogo do payload corrente; comparar tudo permite consultar novamente o conjunto.
 Competências inicial/final usam selects nativos de mês/ano; os anos são navegáveis
@@ -110,7 +116,8 @@ aplicado em **Aplicar filtros** e sobrevive à troca diária. **Redefinir** desc
 rascunho. O seletor dentro do card diário altera somente `daily`, limpa `day` e lê a
 mesma RPC, com loading/erro/retry locais. Mantém os agregados principais e a janela;
 opções são competências com movimento no payload, com status parcial/indeterminado.
-Sem seleção explícita, usa a última disponível. O avançado acompanha o mesmo estado.
+Sem seleção explícita, usa a última disponível. O seletor do gráfico mantém o controle
+interativo da competência diária.
 Ao editar a janela, competência diária fora dela é limpa antes de aplicar.
 Competência diária fora da janela em URL direta é recusada. Respostas antigas são descartadas por
 cleanup da requisição; resultado é vinculado a identidade, grants, filtros e revisão.
@@ -202,9 +209,7 @@ EQ-37 gerencial cobre loading/vazio/erro/retry/revogação/teclado/reduced-motio
 
 ## Limites e reversão
 
-Sem Excel/PDF/print (VEN-05), migração histórica (VEN-06), homologação global
-(VEN-07), operação/cutover (VEN-08), Modo Apresentar, serviço privilegiado novo,
-fechamento manual ou mudança no legado. VEN-04A permanece integrada.
+O escopo original da VEN-04B termina no Dashboard. A exportação Excel pertence à [VEN-05A](VEN05A_EXCEL_EXPORT.md), e a impressão/PDF à [VEN-05B](VEN05B_PRINT_PDF.md). A VEN-06 planeja migração sintética e reconciliação. A homologação global (VEN-07) e a operação/cutover (VEN-08) seguem seus próprios critérios. Modo Apresentar, serviço privilegiado novo, fechamento manual e mudança no legado ficaram fora da VEN-04B.
 Reversão de interface: reverter os commits desta PR; schema/RPCs permanecem iguais.
 Fixtures sintéticas imutáveis e auditoria não são removidas por essa reversão.
 Sem segunda revisão humana presumida. Mantenedor revisa diff/CI/riscos e decide merge.

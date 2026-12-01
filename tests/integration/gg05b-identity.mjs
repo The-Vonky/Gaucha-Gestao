@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { createClient } from "@supabase/supabase-js";
 import { chromium } from "playwright";
 import sharp from "sharp";
+import { verifySalesPrintIdentity } from "./sales-print-identity.mjs";
 
 const project = process.argv[2];
 const authorized = project === "gaucha-gestao-local"
@@ -278,6 +279,7 @@ let phase = "configuração";
 const browserResponses = [];
 let browserPage;
 const browserOnly = process.env.GG_IDENTITY_TEST_UI === "only";
+const salesOnly = process.env.VEN05B_IDENTITY_ONLY === "true";
 try {
   assert.equal(sql("select enabled from private.identity_settings"), "t");
   const adminSecret = password();
@@ -301,6 +303,24 @@ try {
     commit;`);
 
   if (!browserOnly) {
+    phase = "VEN-05B: Auth, escopos e impressão gerencial";
+    const register = (name) => {
+      const id = uuid(), secret = password();
+      identities.push(id);
+      const result = internal("auth", "/admin/users", "POST", {
+        id, email: email(name), password: secret, email_confirm: true,
+      });
+      assert.ok([200, 201].includes(result.status) && result.data.id === id);
+      sql(`insert into private.identity_credentials(user_id,state,managed) values ('${id}','active',false)`);
+      return { id, secret };
+    };
+    await verifySalesPrintIdentity({
+      sql, rest, responseOf, identity, login, register, units, adminSecret, origin, email,
+      local: salesOnly && project === "gaucha-gestao-local",
+    });
+  }
+
+  if (!browserOnly && !salesOnly) {
     phase = "ingresso e sessão administrativa";
     let admin = (await login("operador", adminSecret)).access_token;
     secrets.push(admin);
@@ -535,7 +555,7 @@ try {
     }
   }
 
-  if (browserOnly || process.env.GG_IDENTITY_TEST_UI === "true") {
+  if (!salesOnly && (browserOnly || process.env.GG_IDENTITY_TEST_UI === "true")) {
     phase = "interface administrativa e troca obrigatória";
     const browser = await chromium.launch();
     try {
@@ -687,10 +707,10 @@ try {
     assert.equal(logs.status, 0);
     assert.ok(secrets.every((secret) => !logs.stdout.includes(secret) && !logs.stderr.includes(secret)));
   }
-  if (!browserOnly) console.log("PASS GG-05B: GoTrue, Kong, REST/RPC, objetos, escopo, primeiro acesso, reset, bloqueio e reativação.");
+  if (!browserOnly && !salesOnly) console.log("PASS GG-05B: GoTrue, Kong, REST/RPC, objetos, escopo, primeiro acesso, reset, bloqueio e reativação.");
 } catch (error) {
   console.error(`FAIL GG-05B | ${phase}${error.actualStatus ? ` | ${error.surface}: HTTP ${error.actualStatus}, esperado ${error.expectedStatuses.join("/")}` : ""}`);
-  const location = error.stack?.match(/gg05b-identity\.mjs:\d+:\d+/)?.[0];
+  const location = error.stack?.match(/(?:gg05b-identity|sales-print-identity)\.mjs:\d+:\d+/)?.[0];
   if (location) console.error(location);
   if (phase.startsWith("interface:") && browserResponses.length) console.error(browserResponses.slice(-10).join(" | "));
   process.exitCode = 1;

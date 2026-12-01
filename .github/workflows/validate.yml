@@ -82,6 +82,36 @@ jobs:
         run: npm run verify:docs:diagrams
       # Aplicação/writer/download reais com transporte interceptado, sem banco.
       - run: node tests/integration/sales-export-browser.mjs
+      - name: Gerar e conferir PDFs sintéticos de Vendas
+        env:
+          VEN05B_ARTIFACT_DIR: tmp/ven05b
+        run: |
+          sudo apt-get install -y poppler-utils
+          node tests/integration/sales-print-browser.mjs
+      - name: Gerar e conferir PDFs sintéticos no Firefox
+        env:
+          VEN05B_ARTIFACT_DIR: tmp/ven05b
+          MOZ_HEADLESS_WIDTH: 1440
+          MOZ_HEADLESS_HEIGHT: 960
+        run: |
+          firefox --version
+          profile="$(mktemp -d)"
+          firefox --headless --no-remote --profile "$profile" --remote-debugging-port 9234 about:blank > "$RUNNER_TEMP/ven05b-firefox.log" 2>&1 &
+          firefox_pid=$!
+          trap 'kill "$firefox_pid" 2>/dev/null || true; wait "$firefox_pid" 2>/dev/null || true' EXIT
+          for attempt in {1..50}; do
+            if ss -ltn 'sport = :9234' | grep -q ':9234'; then break; fi
+            if ! kill -0 "$firefox_pid" 2>/dev/null; then cat "$RUNNER_TEMP/ven05b-firefox.log"; exit 1; fi
+            sleep .2
+          done
+          node tests/integration/sales-print-firefox.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ven05b-pdfs-sinteticos
+          path: tmp/ven05b/
+          if-no-files-found: ignore
+          retention-days: 14
       - run: node tests/integration/announcements-browser.mjs
       # Disposable local services only; no linked project or deployment credentials.
       # Storage API is required by the evidence suite; imgproxy stays excluded.

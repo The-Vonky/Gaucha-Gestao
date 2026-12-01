@@ -18,7 +18,7 @@ A interface usa React, TypeScript, React Router, Vite e o Design System Elo. O b
 | Qualidade | Auditorias, checklist versionado, histórico, evidências e relatórios com fotos |
 | Planos de Ação | Planos manuais e vinculados a Auditorias, com atribuições, evidências e verificação |
 | Curva ABC | Importação e revisão de XLSX por unidade, histórico e áreas analíticas |
-| Vendas / Maquininhas | Lançamentos, dashboard, exportação Excel e perfis institucionais de Vendas |
+| Vendas / Maquininhas | Lançamentos, dashboard, exportação Excel, impressão/PDF e perfis institucionais de Vendas |
 | Agendamento de Salas | Agenda, pedidos, gestão, contato e histórico, incluindo AG-D5-C |
 | Comunicados e Relatos | Publicação administrativa de avisos e canal interno de relatos com anexos privados |
 

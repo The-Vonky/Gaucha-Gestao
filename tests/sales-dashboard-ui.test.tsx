@@ -124,8 +124,8 @@ describe("VEN-04B — painel financeiro completo", () => {
 
 describe("VEN-04B — navegação gerencial e concorrência", () => {
   it("filtros combinados ficam na URL, competência diária é enviada no dia01", async () => {
-    mount(); await ready(); fireEvent.change(screen.getByLabelText("Unidade", { exact: true }), { target: { value: B } });
-    fireEvent.change(screen.getByLabelText("Competência diária"), { target: { value: "2026-09" } }); apply();
+    mount("from=2026-09&to=2026-09&daily=2026-09"); await ready();
+    fireEvent.change(screen.getByLabelText("Unidade", { exact: true }), { target: { value: B } }); apply();
     await waitFor(() => expect(api.salesDashboard).toHaveBeenLastCalledWith({ from: "2026-09-01", to: "2026-09-01", scope: "stone", unit_ids: [B], daily_month: "2026-09-01" }));
     expect(screen.getByTestId("url").textContent).toContain(`unit=${B}`);
   });
@@ -169,11 +169,11 @@ describe("VEN-04B — navegação gerencial e concorrência", () => {
   it.each(["from=2020-01&to=2026-09", "from=2026-10&to=2026-09", "from=2026-09&to=2026-09&daily=2026-10", "from=2026-09&to=2026-09&unit=estranho"]) ("URL inválida %s não consulta nem vira recorte global", async search => {
     mount(search); await screen.findByRole("alert"); expect(api.salesDashboard).not.toHaveBeenCalled(); expect(screen.queryByText("Total financeiro do período")).toBeNull();
   });
-  it("base acima de100 permite escolher UUID e nunca mostra consolidado parcial", async () => {
+  it("base acima de 100 orienta link direto e nunca mostra consolidado parcial", async () => {
     api.salesDashboard.mockRejectedValueOnce({ code: "23514" }).mockResolvedValue(dashboardFixture()); mount();
-    await screen.findByText(/Nenhum total parcial foi exibido/);
-    fireEvent.change(screen.getByLabelText("Unidade por UUID"), { target: { value: A } }); apply(); await ready();
-    expect(api.salesDashboard.mock.calls.at(-1)![0].unit_ids).toEqual([A]);
+    expect((await screen.findByText(/Nenhum total parcial foi exibido/)).textContent).toContain("link direto");
+    expect(screen.queryByText("Total financeiro do período")).toBeNull();
+    expect(screen.queryByLabelText("Unidade por UUID")).toBeNull();
   });
 });
 
@@ -234,7 +234,22 @@ describe("VEN-04B — fidelidade visual e interação acessível", () => {
     expect(executive.compareDocumentPosition(panorama) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(panorama.compareDocumentPosition(figure("Evolução mensal")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole("radio", { name: "Stone", exact: true }).getAttribute("value")).toBe("stone");
-    expect(screen.getByText("Filtros avançados").closest("details")?.open).toBe(false);
+    expect(screen.queryByText("Filtros avançados")).toBeNull();
+    expect(screen.getByRole("button", { name: "Imprimir / PDF" }).closest(".sales-dashboard-filters")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Imprimir / PDF" }).getAttribute("type")).toBe("button");
+  });
+  it("agrupa as figuras existentes nos sete blocos da Visão geral", async () => {
+    const { container } = mount(); await ready();
+    const blocks = Array.from(container.querySelectorAll(".sales-dashboard > .sales-paper-block"));
+    expect(blocks.map(block => Array.from(block.querySelectorAll("h1, h2"), title => title.textContent))).toEqual([
+      ["Dashboard gerencial", "Panorama Gaúcha"],
+      ["Desempenho das unidades", "Evolução mensal", "Ranking de unidades"],
+      ["Composição mensal por unidade"],
+      ["Comparativo por unidade", "Heatmap · unidade × competência", "Resumo mensal"],
+      ["Ritmo de vendas", "Acumulado diário e projeção"],
+      ["Indicadores complementares", "Composição Stone × PIX"],
+      ["Contexto da base e reconciliação"],
+    ]);
   });
   it("gradiente também interrompe em lacunas; tooltip apresenta valor exato por teclado e Escape", async () => {
     const d = dashboardFixture(); d.filters.from = "2026-07-01"; d.metadata.missing_months = ["2026-08-01"];
@@ -313,7 +328,7 @@ describe("VEN-04B — refinamentos de usabilidade", () => {
     await act(async () => slow.resolve(multipleMonths("2026-07-01", true)));
     expect(figure("Acumulado diário").querySelector(".sales-plot")).toBe(plot);
     expect(figure("Acumulado diário").textContent).toContain("Jul/2026 — observado");
-    expect(screen.getByLabelText("Competência diária").getAttribute("value")).toBe("2026-07");
+    expect((dailySelect() as HTMLSelectElement).value).toBe("2026-07");
     expect((monthSelect() as HTMLSelectElement).value).toBe("06"); expect((screen.getByRole("radio", { name: "Stone", exact: true }) as HTMLInputElement).checked).toBe(true);
     expect(screen.getByTestId("url").textContent).not.toContain("day="); expect(total()).toBe(before);
     fireEvent.click(screen.getByText("Valores diários e referência anterior"));
