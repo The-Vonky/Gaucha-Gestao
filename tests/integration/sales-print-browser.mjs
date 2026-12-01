@@ -186,8 +186,13 @@ try {
     && Math.abs(rect.y - alignment[0].y) <= 1 && Math.abs(rect.height - alignment[0].height) <= 1));
   await page.locator(".sales-dashboard-filters").getByText("Stone + PIX", { exact: true }).click();
   await capture(page, "filtros-aplicados-e-rascunho");
+  await page.getByRole("button", { name: "Ritmo atual e concentração" }).click();
+  const scopedExplanation = page.getByRole("dialog", { name: "Ritmo atual e concentração" });
+  assert.match(await scopedExplanation.innerText(), /Status histórico indisponível.*Sem comparação.*Sem projeção disponível/s);
   const direct = validateSalesPdf(await scope.pdf("impressao-direta"));
   assert.doesNotMatch(direct.text, /0,11|Unidade sintética/);
+  await page.keyboard.press("Escape");
+  await scopedExplanation.waitFor({ state: "detached" });
 
   let held = scope.hold();
   const callsBefore = scope.requests.length;
@@ -301,6 +306,56 @@ try {
   phase = "fidelidade, estado das séries, grupos e ordem original";
   const sample = await open("from=2026-07&to=2026-09&scope=combined", () => globalPrintFixture(), [grant(), { ...grant(), permission: "sales.entry.read" }]);
   assert.equal(await sample.page.locator(".page-title .page-actions").innerText(), "Ir para lançamentos");
+  for (const width of [1440, 768, 375]) {
+    await sample.page.setViewportSize({ width, height: 960 });
+    const performance = await sample.page.locator(".sales-analysis-grid").evaluate(group => {
+      const { width } = group.getBoundingClientRect();
+      return { width, cards: [...group.children].map(card => {
+        const box = card.getBoundingClientRect();
+        return { title: card.querySelector("h2").textContent, width: box.width, top: box.top, bottom: box.bottom };
+      }) };
+    });
+    const [evolution, ranking] = performance.cards;
+    assert.deepEqual([evolution.title, ranking.title], ["Evolução mensal", "Ranking de unidades"]);
+    assert.equal(evolution.width, performance.width);
+    assert.equal(ranking.width, performance.width);
+    assert.ok(evolution.bottom < ranking.top);
+  }
+  await sample.page.setViewportSize({ width: 1440, height: 960 });
+  const panorama = sample.page.getByRole("figure", { name: "Panorama Gaúcha" });
+  const advance = panorama.getByRole("button", { name: "Maior avanço" });
+  const decline = panorama.getByRole("button", { name: "Ponto de atenção" });
+  const pace = panorama.getByRole("button", { name: "Ritmo atual e concentração" });
+  const reads = sample.requests.length;
+  await advance.focus();
+  await sample.page.keyboard.press("Enter");
+  const advanceDialog = sample.page.getByRole("dialog", { name: "Maior avanço" });
+  await advanceDialog.waitFor();
+  assert.match(await advanceDialog.innerText(), /Competência em destaque.*Competência de referência.*Variação observada/s);
+  assert.equal(await advanceDialog.getByRole("button", { name: "Fechar" }).evaluate(node => document.activeElement === node), true);
+  await sample.page.keyboard.press("Tab");
+  assert.equal(await advance.evaluate(node => document.activeElement === node), false);
+  await sample.page.keyboard.press("Escape");
+  assert.equal(await advanceDialog.count(), 0);
+  assert.equal(await advance.evaluate(node => document.activeElement === node), true);
+  const declineValue = panorama.locator("article").nth(1).locator("p");
+  await declineValue.scrollIntoViewIfNeeded();
+  const declineBox = await declineValue.boundingBox();
+  await sample.page.mouse.click(declineBox.x + declineBox.width / 2, declineBox.y + declineBox.height / 2);
+  const declineDialog = sample.page.getByRole("dialog", { name: "Ponto de atenção" });
+  assert.match(await declineDialog.innerText(), /maior queda percentual/);
+  await declineDialog.getByRole("button", { name: "Fechar" }).click();
+  assert.equal(await decline.evaluate(node => document.activeElement === node), true);
+  await pace.focus();
+  await sample.page.keyboard.press("Space");
+  const paceDialog = sample.page.getByRole("dialog", { name: "Ritmo atual e concentração" });
+  await paceDialog.waitFor();
+  assert.match(await paceDialog.innerText(), /corte até dia 2.*Comparação projetada.*Concentração das duas maiores/s);
+  await capture(sample.page, "panorama-modal-ritmo");
+  await sample.page.mouse.click(5, 5);
+  assert.equal(await paceDialog.count(), 0);
+  assert.equal(await pace.evaluate(node => document.activeElement === node), true);
+  assert.equal(sample.requests.length, reads, "Os três modais usam somente os dados já exibidos");
   await capture(sample.page, "filtros-visao-geral");
   const legend = sample.page.getByRole("group", { name: "Séries das barras empilhadas" });
   await legend.getByRole("button", { name: /U002/ }).click();

@@ -119,12 +119,19 @@ export function chartScale(values: string[], top = 32, bottom = 258) {
   return { y, ticks };
 }
 
-/** Estável por UUID, independente da ordem, seleção e número de unidades do payload. */
-export function unitColor(id: string) {
-  const palette = ["var(--brand-green-700)", "var(--brand-orange-700)", "#386aaa", "#80549a", "#217a80", "#96604d", "#65752c", "#626b98"];
-  let hash = 0;
-  for (const char of id.toLowerCase()) hash = (Math.imul(hash, 31) + char.charCodeAt(0)) >>> 0;
-  return palette[hash % palette.length];
+/** O mesmo conjunto autorizado mantém as cores, inclusive ao ocultar uma série. */
+export function unitColors(ids: readonly string[]) {
+  const palette = ["var(--brand-green-700)", "var(--brand-orange-700)", "#2866a4", "#ab3d61", "#727523", "#784497", "#147c7d", "#494795"];
+  const hues = [148, 55, 248, 5, 108, 320, 190, 283];
+  const lightness = [57, 41, 63, 49];
+  const variations = [{ chroma: .11, offset: 0 }, { chroma: .075, offset: 13 }, { chroma: .145, offset: -13 }];
+  return new Map<string, string>([...ids].sort().map((id, index) => {
+    const hue = index % palette.length;
+    const band = Math.floor(index / palette.length) - 1;
+    if (band < 0) return [id, palette[hue]];
+    const { chroma, offset } = variations[Math.floor(band / lightness.length)];
+    return [id, `oklch(${lightness[band % lightness.length]}% ${chroma} ${hues[hue] + offset})`];
+  }));
 }
 
 /** Acúmulo só para coordenadas de empilhamento/eixo; não produz indicadores financeiros. */

@@ -5,6 +5,7 @@ import { EmptyState, LoadingState, Metric, Notice, PageTitle } from "../../share
 import { salesDashboard, salesMessage } from "./api";
 import { comparisonLabel, competency, dashboardFilters, dashboardMoney as money, defaultSelection, monthStatus, percent, readSelection, selectionError, selectionParams, type DashboardSelection } from "./dashboard";
 import { CompactPercent, DailyAnalysis, Figure, Heatmap, MonthlyEvolution, PaymentMix, Ranking, Scroll, Stacked } from "./DashboardCharts";
+import { DashboardInsights } from "./DashboardInsights";
 import { CompetencySelect } from "./CompetencySelect";
 import { SalesNavigation } from "./SalesNavigation";
 import { SalesPrintAction } from "./print/SalesPrintAction";
@@ -108,7 +109,7 @@ export function SalesDashboardPage() {
           <div className="sales-kpi-action"><Metric label={summary!.best_closed?.is_closed === true ? "Melhor competência fechada confirmada" : "Melhor competência completa (VEN-03)"} value={<KpiMoney value={summary!.best_closed?.total} />} hint={summary!.best_closed ? `${competency(summary!.best_closed.competency)} · ${monthStatus(summary!.best_closed)}` : "Sem competência completa confirmada"} />{summary!.best_closed && <button onClick={() => focus(undefined, summary!.best_closed!.competency)}>Focar melhor completa</button>}</div>
           <div className="sales-kpi-action"><Metric label="Unidade líder no período" value={<span className="sales-leader-name" title={leader ? `${leader.code} · ${leader.name}` : "Indisponível"}>{leader ? `${leader.code} · ${leader.name}` : "Indisponível"}</span>} hint={<>{money(summary!.leader?.total)} · <CompactPercent value={summary!.leader?.share_pct} /> de participação</>} />{leader && <button onClick={() => focus(leader.id)}>Focar líder</button>}</div>
         </div>
-        <Insights data={data} />
+        <DashboardInsights key={key} data={data} />
       </>}
     </div>
     {data && !error && <>
@@ -197,24 +198,6 @@ function KpiMoney({ value }: { value: string | null | undefined }) {
 }
 function SectionHeading({ title, description }: { title: string; description: string }) {
   return <header className="sales-section-heading"><h2>{title}</h2><p>{description}</p></header>;
-}
-function Insights({ data }: { data: SalesDashboard }) {
-  const { strongest_advance: advance, largest_decline: decline, pace } = data.insights;
-  return <Figure title="Panorama Gaúcha" description="Principais movimentos no recorte selecionado, fornecidos pelo motor analítico.">
-    <div className="sales-insights">
-      <article className="sales-insight" data-tone={advance?.comparison.trend ?? "neutral"}><h3>Maior avanço</h3>
-        <p>{advance ? <><strong>{competency(advance.competency)} · <CompactPercent value={advance.comparison.variation_pct} /></strong><small>{comparisonLabel(advance)}</small></> : "Sem competências fechadas comparáveis"}</p></article>
-      <article className="sales-insight" data-tone={decline ? "down" : "neutral"}><h3>Ponto de atenção</h3>
-        <p>{decline ? <><strong>{competency(decline.competency)} · <CompactPercent value={decline.comparison.variation_pct} /></strong><small>Maior recuo · {comparisonLabel(decline)}</small></> : "Sem recuo comparável disponível"}</p></article>
-      <article className="sales-insight" data-tone="neutral"><h3>Ritmo atual e concentração</h3>
-        <p>{pace ? <><strong>{competency(pace.competency)} · <CompactPercent value={pace.comparison.available ? pace.comparison.variation_pct : null} /></strong><small>Ritmo da competência recente</small></> : "Indisponível"}</p>
-        <p>Projeção linear — estimativa: <strong>{money(pace?.is_estimate ? pace.projection : null)}</strong>
-          <small>Comparação projetada: {pace?.is_estimate ? <><CompactPercent value={pace.projected_variation_pct} /> · referência {competency(pace.reference_month)}</> : "Sem comparação projetada disponível"}</small></p>
-        <p>As duas principais: <strong><CompactPercent value={data.summary.top_two_share_pct} /></strong></p>
-        <details><summary>Precisão dos percentuais</summary><small>Ritmo: {percent(pace?.comparison.available ? pace.comparison.variation_pct : null)} · concentração: {percent(data.summary.top_two_share_pct)} · projeção: {pace?.is_estimate ? `${percent(pace.projected_variation_pct)} · referência ${competency(pace.reference_month)}` : "Sem comparação"}</small></details>
-      </article>
-    </div>
-  </Figure>;
 }
 function BaseContext({ data }: { data: SalesDashboard }) {
   const s = data.summary;

@@ -44,7 +44,7 @@
   .sales-paper-block > .sales-section-heading { margin-top: 0; }
   .sales-paper-block > .sales-figure:last-child { margin-bottom: 0; }
 
-  .sales-dashboard :is(.page-actions, .sales-dashboard-filters, .sales-daily-select, .sales-tooltip),
+  .sales-dashboard :is(.page-actions, .sales-dashboard-filters, .sales-daily-select, .sales-tooltip, dialog:has(> .sales-insight-modal)),
   .sales-dashboard button:not(.sales-rank, .sales-heat-cell, .sales-legend button, .sales-chart-scroll table button) {
     display: none !important;
   }
@@ -54,12 +54,7 @@
   .sales-dashboard .sales-figure:has(.sales-heatmap-paper) .sales-heatmap-full { display: none; }
   .sales-heatmap-paper > div + div { margin-top: .75rem; }
 
-  .sales-dashboard .sales-analysis-grid { display: block; }
-  .sales-paper-performance:not(:has(.sales-ranking li:nth-child(7))) .sales-analysis-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-    gap: 1rem;
-  }
+  .sales-paper-performance .sales-analysis-grid > .sales-figure + .sales-figure { break-before: page; }
   .sales-paper-overview .page-title { margin-bottom: .85rem; }
   .sales-paper-overview .sales-applied { font-size: .875rem; margin-block: .5rem; }
   .sales-paper-overview .notice { margin-block: .5rem; padding-block: .5rem; }
@@ -128,9 +123,6 @@
     padding-block: .45rem;
   }
   .sales-paper-performance .sales-rank-track { grid-area: auto; }
-  .sales-paper-performance .sales-analysis-grid:has(.sales-ranking li:last-child:nth-child(-n+6)) .sales-rank {
-    grid-template-columns: minmax(0, 1fr) minmax(2rem, .35fr) max-content;
-  }
   .sales-dashboard :is(.page-title, .sales-applied, .sales-kpis, .sales-insights, .sales-plot, .sales-section-heading, figcaption,
     .sales-ranking li, .sales-legend button, tr, .sales-definition > div) {
     break-inside: avoid;

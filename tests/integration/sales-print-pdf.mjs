@@ -19,13 +19,30 @@ const blocks = [
 // Executado no navegador em mídia de tela. A expectativa vem das mesmas células que o usuário lê.
 export function salesPrintScreen() {
   const rows = selector => [...document.querySelectorAll(selector)].map(row => [...row.cells].map(cell => cell.innerText));
+  const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  function rgb(color) {
+    context.clearRect(0, 0, 1, 1);
+    context.fillStyle = color;
+    context.fillRect(0, 0, 1, 1);
+    return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
+  }
+  const legends = [...document.querySelectorAll(".sales-legend button")];
+  const seriesColors = legends.map(button => {
+    const bar = document.querySelector(`.sales-stack-month rect[data-unit="${button.dataset.unit}"]`);
+    const swatch = getComputedStyle(button.querySelector(".sales-swatch")).backgroundColor;
+    return { swatch: rgb(swatch), bar: bar ? rgb(getComputedStyle(bar).fill) : null };
+  });
+  const monthlyColors = [...document.querySelectorAll(".sales-monthly-summary tbody tr")]
+    .map(row => rgb(getComputedStyle(row).backgroundColor === "rgba(0, 0, 0, 0)" ? "white" : getComputedStyle(row).backgroundColor));
   return {
     titles: [...document.querySelectorAll(".sales-paper-block")].map(block => block.querySelector("h1, h2").textContent),
     monthly: rows(".sales-monthly-summary :is(tbody, tfoot) tr"),
     reconciliation: rows(".sales-reconciliation :is(tbody, tfoot) tr"),
     daily: rows(".sales-daily-content details[open] tbody tr"),
     ranking: [...document.querySelectorAll(".sales-rank-name strong")].map(name => name.innerText),
-    series: [...document.querySelectorAll(".sales-legend button")].map(series => series.innerText),
+    series: legends.map(series => series.innerText),
+    seriesColors,
+    monthlyColors,
   };
 }
 
@@ -54,7 +71,7 @@ function textOf(words) {
   return clean(words.toSorted((a, b) => a.line - b.line || a.left - b.left).map(word => word.text).join(" "));
 }
 
-function assertTable(pages, rows, kind) {
+function assertTable(pages, rows, kind, monthlyColors, path) {
   const monthly = kind === "monthly";
   const tailHeader = monthly ? "comparação" : "status";
   const footerStart = monthly ? "total" : "período";
@@ -72,10 +89,15 @@ function assertTable(pages, rows, kind) {
       .toSorted((a, b) => a.top - b.top);
     assert.ok(starts.length, `Cabeçalho sem linhas em ${kind}, página ${index + 1}`);
     tablePages.push(index);
+    const image = monthly && monthlyColors.length > 1 ? rasterPage(path, index + 1) : null;
     for (const [position, start] of starts.entries()) {
       const expected = rows[matched++];
       assert.ok(expected, `Linha excedente em ${kind}, página ${index + 1}`);
       const footer = matched === rows.length;
+      if (image && !footer) {
+        const color = image.pixel(Math.ceil(start.right + 4), Math.round((start.top + start.bottom) / 2));
+        assert.deepEqual(color, monthlyColors[matched - 1], `Fundo alternado em ${expected[0]} · página ${index + 1}`);
+      }
       const row = words.filter(word => word.top >= start.top - 1 && word.top < (starts[position + 1]?.top ?? Infinity) - 1);
       assert.equal(normalized(start.text), normalized(expected[0]).split(" ")[0], `Ordem das linhas em ${kind}`);
       if (!monthly || !footer) {
@@ -103,6 +125,20 @@ function assertTable(pages, rows, kind) {
   return tablePages;
 }
 
+function rasterPage(path, number) {
+  const ppm = execFileSync("pdftoppm", ["-f", String(number), "-l", String(number), "-singlefile", "-r", "72", path], { maxBuffer: 2 * 1024 * 1024 });
+  const header = ppm.subarray(0, 48).toString("ascii").match(/^P6\n(\d+) (\d+)\n255\n/);
+  assert.ok(header, "Raster RGB do PDF");
+  const pixels = ppm.subarray(header[0].length);
+  return {
+    pixels,
+    pixel(x, y) {
+      const offset = (y * Number(header[1]) + x) * 3;
+      return [...pixels.subarray(offset, offset + 3)];
+    },
+  };
+}
+
 function renderPage(path, number, label) {
   execFileSync("pdftoppm", ["-f", String(number), "-l", String(number), "-singlefile", "-r", "105", "-png", path,
     join(dirname(path), `${basename(path, ".pdf")}-${label}`)]);
@@ -119,7 +155,7 @@ export function validateSalesPdf(path, {
   pageText.forEach((page, index) => assert.ok(page.length >= 25, `Página vazia ${index + 1}`));
   const text = clean(pages.join(" "));
   for (const value of required) assert.ok(normalized(text).includes(normalized(value)), `Texto obrigatório no PDF: ${value}`);
-  assert.doesNotMatch(text, /Aplicar filtros|Ir para lançamentos|Redefinir|Comparar tudo|Usuários|Pessoa sintética proibida|justificativa privada|00000000-0000|localhost|127\.0\.0\.1|Dashboard gerencial de Vendas|Mapa de intensidade · bloco|Preparando impressão/);
+  assert.doesNotMatch(text, /Aplicar filtros|Ir para lançamentos|Redefinir|Comparar tudo|Usuários|Pessoa sintética proibida|justificativa privada|00000000-0000|localhost|127\.0\.0\.1|Dashboard gerencial de Vendas|Mapa de intensidade · bloco|Preparando impressão|Competência em destaque|valor absoluto da referência/);
   const positions = readPageWords(path);
   assert.equal(positions.length, pages.length);
   for (const [index, words] of positions.entries()) {
@@ -145,7 +181,7 @@ export function validateSalesPdf(path, {
       `${title} abre a página ${index + 1}`);
     assert.ok(pageText[index].includes(normalized(witness)),
       `Título de ${title} junto ao primeiro componente na página ${index + 1}`);
-    if (common) assert.equal(index, block, `Início do bloco ${title} no cenário comum`);
+    if (common) assert.equal(index, block + Number(block > 1), `Início do bloco ${title} no cenário comum`);
     if (capture) renderPage(path, index + 1, `bloco-${block + 1}`);
     return index;
   });
@@ -164,8 +200,13 @@ export function validateSalesPdf(path, {
       }
     }
   });
-  if (common) assert.equal(pages.length, 7);
-  const monthlyPages = assertTable(positions, screen.monthly, "monthly");
+  const rankingStart = starts[1] + 1;
+  assert.ok(pages[rankingStart].trimStart().startsWith("Ranking de unidades"), "O ranking abre a folha seguinte à Evolução mensal");
+  assert.ok(rankingStart < starts[2], "O ranking termina dentro do bloco de Desempenho");
+  assert.doesNotMatch(pages[starts[1]], /Ranking de unidades|Líder do recorte/);
+  if (capture) renderPage(path, rankingStart + 1, "ranking");
+  if (common) assert.equal(pages.length, 8);
+  const monthlyPages = assertTable(positions, screen.monthly, "monthly", screen.monthlyColors, path);
   const reconciliationPages = assertTable(positions, screen.reconciliation, "reconciliation");
   monthlyPages.forEach(index => assert.equal(owner(index), 3));
   reconciliationPages.forEach(index => assert.equal(owner(index), 6));
@@ -179,12 +220,36 @@ export function validateSalesPdf(path, {
   for (const series of screen.series) {
     assert.ok(blockText(2).includes(normalized(series)), `Legenda completa e estado da série no bloco 3: ${series}`);
   }
+  if (common || dense) {
+    const { seriesColors, monthlyColors } = screen;
+    assert.equal(new Set(seriesColors.map(({ swatch }) => swatch.join())).size, screen.series.length, "Cores diferentes para todas as séries");
+    assert.notDeepEqual(monthlyColors[0], monthlyColors[1], "Zebrado visível na tela");
+    for (const { swatch, bar } of seriesColors) {
+      if (bar) assert.deepEqual(bar, swatch, "A mesma cor na barra e na legenda");
+      const [red, green, blue] = swatch.map(channel => {
+        const value = channel / 255;
+        return value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4;
+      });
+      const luminance = .2126 * red + .7152 * green + .0722 * blue;
+      assert.ok(1.05 / (luminance + .05) >= 3, `Contraste da série contra o fundo branco: ${swatch.join(", ")}`);
+    }
+    if (common) {
+      const { pixels } = rasterPage(path, starts[2] + 1);
+      for (const { bar } of seriesColors.filter(series => series.bar)) {
+        let matches = 0;
+        for (let i = 0; i < pixels.length; i += 3) {
+          if (bar.every((channel, index) => Math.abs(pixels[i + index] - channel) <= 2)) matches++;
+        }
+        assert.ok(matches >= 25, `Cor de série preservada no PDF: ${bar.join(", ")}`);
+      }
+    }
+  }
 
   if (dense || extended) {
-    assert.ok(starts[2] > starts[1] + 1, "Ranking continua entre páginas do bloco 2");
+    assert.ok(starts[2] > rankingStart + 1, "Ranking continua entre páginas do bloco 2");
     // No ranking empilhado, os valores ficam à direita. A extração da página
     // pode intercalá-los entre as linhas de um nome que precisou quebrar.
-    const rankPages = positions.slice(starts[1], starts[2])
+    const rankPages = positions.slice(rankingStart, starts[2])
       .map(words => normalized(textOf(words.filter(word => word.left < 620))));
     const rankText = rankPages.join(" ");
     let cursor = 0;

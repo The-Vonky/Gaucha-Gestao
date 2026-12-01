@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chartScale, compactMoney, compactPercent, stackCoordinates, unitColor, comparisonLabel, dashboardFilters, dashboardMoney, defaultSelection, intensity, monthStatus, percent, readSelection, selectionError, selectionParams, visualMaximum, visualRatio } from "../apps/web/src/modules/sales/dashboard";
+import { chartScale, compactMoney, compactPercent, stackCoordinates, unitColors, comparisonLabel, dashboardFilters, dashboardMoney, defaultSelection, intensity, monthStatus, percent, readSelection, selectionError, selectionParams, visualMaximum, visualRatio } from "../apps/web/src/modules/sales/dashboard";
 import { dashboardFixture, A } from "./fixtures/sales-dashboard";
 
 describe("VEN-04B — apresentação exata e geometria isolada", () => {
@@ -61,8 +61,13 @@ describe("VEN-04B — escalas e apresentação compacta", () => {
     expect(compactMoney("-1234567.89")).toBe("−R$ 1,2 mi");
     expect(compactMoney("0.01")).toBe("R$ 0,01");
   });
-  it("mantém cores por UUID e separa pilhas positivas/negativas em centavos exatos só para geometria", () => {
-    expect(unitColor(A)).toBe(unitColor(A.toUpperCase()));
+  it("atribui 100 cores sem repetir e mantém a associação ao reordenar as unidades", () => {
+    const ids = Array.from({ length: 100 }, (_, index) => `20000000-0000-0000-0000-${String(index).padStart(12, "0")}`);
+    const colors = unitColors(ids);
+    expect(unitColors(ids.toReversed())).toEqual(colors);
+    expect(new Set(colors.values()).size).toBe(ids.length);
+  });
+  it("separa pilhas positivas/negativas em centavos exatos só para geometria", () => {
     expect(stackCoordinates(["9007199254740993.01", "0.01", "-5.00", "-0.01"])).toEqual([
       { start: "0.00", end: "9007199254740993.01" },
       { start: "9007199254740993.01", end: "9007199254740993.02" },
